@@ -20,5 +20,11 @@
   "requirements": [
     "bleak-retry-connector>=3.5.0"
   ],
-  "version": "0.1.0"
+  "version": "0.1.1",
+  "categories": [
+    "buttons_remotes"
+  ],
+  "connectivity": [
+    "bluetooth"
+  ]
 }
