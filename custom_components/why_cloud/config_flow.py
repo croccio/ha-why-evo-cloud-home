@@ -55,13 +55,22 @@ MANUAL_ADDRESS = "__manual__"
 MAC_RE = re.compile(r"^([0-9A-F]{2}:){5}[0-9A-F]{2}$")
 PIN_RE = re.compile(r"^\d{8}$")
 
-# Why Cloud / Why Evo advertising manufacturer data starts with 0x1C 0x3F.
+# Why Cloud / Why Evo advertising uses manufacturer data with company ID
+# 0x3F1C (on air as little-endian bytes 0x1C 0x3F).  Home Assistant stores
+# manufacturer_data as {company_id: payload}, where the payload does not
+# include the two company ID bytes.
+WHY_MANUFACTURER_ID = int.from_bytes(b"\x1c\x3f", "little")
 WHY_MANUFACTURER_PREFIX = b"\x1c\x3f"
 
 
 def _is_why_remote(info: BluetoothServiceInfoBleak) -> bool:
     """Return True if the advertisement looks like a Why Cloud remote."""
     if SERVICE_UUID.lower() in {uuid.lower() for uuid in info.service_uuids}:
+        return True
+    if WHY_MANUFACTURER_ID in info.manufacturer_data:
+        return True
+    name = (info.name or "").lower()
+    if "why" in name or "evo" in name or "1control" in name:
         return True
     if info.rssi <= -95:
         return False

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.6 - 2027-01-02
+
+- Fixed device discovery in the initial configuration step: match the remote by its manufacturer company ID 0x3F1C (Home Assistant strips the company ID bytes from the advertisement payload, so the previous prefix check never matched).
+
 ## 0.2.5 - 2027-01-02
 
 - Fixed Home Assistant startup hanging: run the persistent connection loop as a background task instead of a regular tracked task.
