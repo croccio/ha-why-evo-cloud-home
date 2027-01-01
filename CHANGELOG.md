@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.2 - 2027-01-01
+
+- Improved Home Assistant compatibility for config flow loading.
+- Removed runtime imports of newer-only config flow types.
+- Deferred Bluetooth library imports until connection time.
+- Used `hass.data` instead of `entry.runtime_data` and `asyncio.wait_for` for wider HA version support.
+
 ## 0.1.1 - 2027-01-01
 
 - Added integration brand assets (`brand/icon.png`, `dark_icon.png`, `icon@2x.png`, `dark_icon@2x.png`) from the official app icon.
