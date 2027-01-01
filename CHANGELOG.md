@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.3 - 2027-01-01
+
+- Fixed missing `InvalidPinError` export in `client.py` that prevented the config flow from loading.
+
 ## 0.1.2 - 2027-01-01
 
 - Improved Home Assistant compatibility for config flow loading.
