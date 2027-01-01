@@ -87,6 +87,7 @@ def test_system_info_request_id() -> None:
 
 
 def test_battery_percent() -> None:
+    assert battery_mv_to_percent(0) is None
     assert battery_mv_to_percent(1700) == 0
     assert battery_mv_to_percent(1800) == 0
     assert battery_mv_to_percent(2500) == 50

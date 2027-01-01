@@ -25,9 +25,8 @@ to the remote through its own Bluetooth stack.
 - **On-demand BLE connection** (like the official app): each press opens a short-lived
   connection, sends the encrypted command, waits for the acknowledgement and disconnects.
   If the remote disconnected or went out of range, the next press simply reconnects.
-- **Status and diagnostics**: battery percentage, battery voltage, firmware version and a
-  reachable binary sensor. Battery is refreshed on every press and by the periodic poll
-  every 6 hours.
+- **Status and diagnostics**: firmware version and a reachable binary sensor. The remote
+  is polled every 6 hours and on every press for firmware and status.
 - **Authentication** with the remote's **8-digit PIN** (the AES key is read from the remote
   automatically) or with a **manually entered AES key** (32 hex characters).
 - **Native Home Assistant entity management**: rename the buttons and show/hide them from
@@ -94,8 +93,6 @@ Sensors and status entities:
 
 | Entity | Description |
 | --- | --- |
-| `Battery` / `Batteria` | Approximate battery percentage (from the reported mV) |
-| `Battery voltage` / `Tensione batteria` | Raw battery voltage, diagnostic |
 | `Firmware version` / `Versione firmware` | Remote firmware version, diagnostic |
 | `Reachable` / `Raggiungibile` | Whether the remote answered the last connection attempt |
 
@@ -125,8 +122,9 @@ The protocol was reconstructed by decompiling the official **Why Cloud 2.4.0** A
 
 - Programming, copying and editing remotes is **not** supported: keep using the official
   app for that.
-- Battery percentage is approximated from the raw voltage (linear 1.8 V–3.2 V range);
-  the raw voltage sensor is provided as well.
+- Battery percentage and voltage are not exposed: the official app parses a battery
+  field in the system info response but never displays it, and current Why Cloud
+  firmware returns 0 for that field.
 - Each press needs a BLE connection, so it takes a moment and fails if the remote is
   asleep, out of range or connected to the phone. The remote closes idle connections
   after about 20 seconds; the integration reconnects automatically on the next press

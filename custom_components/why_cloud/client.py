@@ -242,6 +242,7 @@ class WhyCloudSession:
         )
         if status != 0:
             raise DeviceError(status)
+        _LOGGER.debug("System info from %s: %s", self._address, data.hex())
         return parse_system_info(data)
 
 

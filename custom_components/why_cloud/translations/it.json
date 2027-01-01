@@ -69,12 +69,6 @@
       }
     },
     "sensor": {
-      "battery": {
-        "name": "Batteria"
-      },
-      "battery_voltage": {
-        "name": "Tensione batteria"
-      },
       "firmware": {
         "name": "Versione firmware"
       }

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.2 - 2027-01-01
+
+- Removed the battery percentage and battery voltage sensors: the official app parses the battery field but never exposes it, and firmware 1.1.10 reports 0. Kept firmware version and reachable status sensors.
+
 ## 0.2.1 - 2027-01-01
 
 - Config flow now lists only Why Cloud / Why Evo remotes, identified by their manufacturer data signature (`1C 3F`) or service UUID.

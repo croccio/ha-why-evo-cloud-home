@@ -293,8 +293,14 @@ def parse_system_info(data: bytes) -> dict[str, object]:
     }
 
 
-def battery_mv_to_percent(battery_mv: int) -> int:
-    """Convert the reported battery voltage to an approximate percentage."""
+def battery_mv_to_percent(battery_mv: int) -> int | None:
+    """Convert the reported battery voltage to an approximate percentage.
+
+    Firmware that does not provide a battery reading reports 0; in that case
+    the value is unknown instead of a misleading 0%.
+    """
+    if battery_mv <= 0:
+        return None
     if battery_mv <= BATTERY_LOW_MV:
         return 0
     if battery_mv >= BATTERY_HIGH_MV:
