@@ -35,6 +35,13 @@
         "data": {
           "key": "Chiave AES"
         }
+      },
+      "always_connected": {
+        "title": "Connessione sempre attiva",
+        "description": "Mantiene sempre aperta la connessione Bluetooth al telecomando. I pulsanti rispondono più in fretta e lo stato è aggiornato in tempo reale, ma consuma più batteria del telecomando e impedisce il collegamento simultaneo dell'app.",
+        "data": {
+          "always_connected": "Mantieni la connessione sempre attiva"
+        }
       }
     },
     "error": {
@@ -67,6 +74,22 @@
       "action_4": {
         "name": "Pulsante 4"
       }
+    },
+    "sensor": {
+      "battery": {
+        "name": "Batteria"
+      },
+      "battery_voltage": {
+        "name": "Tensione batteria"
+      },
+      "firmware": {
+        "name": "Versione firmware"
+      }
+    },
+    "binary_sensor": {
+      "connected": {
+        "name": "Connesso"
+      }
     }
   },
   "exceptions": {
@@ -75,6 +98,16 @@
     },
     "invalid_key": {
       "message": "Il telecomando ha rifiutato la chiave di cifratura. Riconfigura l'integrazione con un PIN o una chiave AES valida."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Opzioni Why Cloud Home",
+        "data": {
+          "always_connected": "Mantieni la connessione sempre attiva"
+        }
+      }
     }
   }
 }

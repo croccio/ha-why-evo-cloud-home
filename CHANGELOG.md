@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0 - 2027-01-01
+
+- Added battery percentage sensor, battery voltage diagnostic sensor and firmware version sensor.
+- Added connection status binary sensor.
+- Added optional always-on BLE connection mode (configurable during setup and from integration options).
+- Button presses now also refresh battery and system information on the same connection.
+
 ## 0.1.3 - 2027-01-01
 
 - Fixed missing `InvalidPinError` export in `client.py` that prevented the config flow from loading.

@@ -8,7 +8,7 @@ from homeassistant.components.button import ButtonEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers.device_registry import CONNECTION_BLUETOOTH, DeviceInfo
+from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .client import (
@@ -16,9 +16,9 @@ from .client import (
     InvalidKeyError,
     ProtocolError,
     WhyCloudError,
-    async_press_action,
 )
-from .const import BUTTON_COUNT, DEFAULT_NAME, DOMAIN, MANUFACTURER, MODEL
+from .const import BUTTON_COUNT, DOMAIN
+from .coordinator import WhyCloudCoordinator, build_device_info
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -32,7 +32,8 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up the Why Cloud buttons."""
-    async_add_entities(WhyCloudButton(entry, action) for action in ACTIONS)
+    coordinator: WhyCloudCoordinator = hass.data[DOMAIN][entry.entry_id]
+    async_add_entities(WhyCloudButton(coordinator, action) for action in ACTIONS)
 
 
 class WhyCloudButton(ButtonEntity):
@@ -40,35 +41,27 @@ class WhyCloudButton(ButtonEntity):
 
     _attr_has_entity_name = True
 
-    def __init__(self, entry: ConfigEntry, action: int) -> None:
-        self._entry = entry
+    def __init__(self, coordinator: WhyCloudCoordinator, action: int) -> None:
+        self._coordinator = coordinator
         self._action = action
         self._attr_translation_key = f"action_{action + 1}"
-        self._attr_unique_id = f"{entry.entry_id}_action_{action + 1}"
+        self._attr_unique_id = (
+            f"{coordinator.entry.entry_id}_action_{action + 1}"
+        )
 
     @property
     def device_info(self) -> DeviceInfo:
         """Return device information."""
-        data = self.hass.data[DOMAIN][self._entry.entry_id]
-        return DeviceInfo(
-            identifiers={(DOMAIN, self._entry.entry_id)},
-            connections={(CONNECTION_BLUETOOTH, data.address)},
-            name=self._entry.title or DEFAULT_NAME,
-            manufacturer=MANUFACTURER,
-            model=MODEL,
-        )
+        return build_device_info(self._coordinator)
 
     async def async_press(self) -> None:
         """Press the action on the remote."""
-        data = self.hass.data[DOMAIN][self._entry.entry_id]
         try:
-            await async_press_action(
-                self.hass, data.address, data.name, data.key, self._action
-            )
+            await self._coordinator.async_press(self._action)
         except InvalidKeyError as err:
             _LOGGER.warning(
                 "Remote %s refused the key while pressing action %s: %s",
-                data.address,
+                self._coordinator.address,
                 self._action + 1,
                 err,
             )
@@ -80,7 +73,7 @@ class WhyCloudButton(ButtonEntity):
             _LOGGER.warning(
                 "Unable to press action %s on %s: %s",
                 self._action + 1,
-                data.address,
+                self._coordinator.address,
                 err,
             )
             raise HomeAssistantError(
@@ -92,7 +85,7 @@ class WhyCloudButton(ButtonEntity):
             _LOGGER.exception(
                 "Unexpected error pressing action %s on %s",
                 self._action + 1,
-                data.address,
+                self._coordinator.address,
             )
             raise HomeAssistantError(
                 translation_domain=DOMAIN,

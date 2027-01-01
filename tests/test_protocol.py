@@ -14,6 +14,8 @@ from custom_components.why_cloud.protocol import (
     parse_encrypted_response,
     parse_key,
     parse_raw_key_response,
+    parse_system_info,
+    battery_mv_to_percent,
 )
 
 KEY = bytes.fromhex("00112233445566778899aabbccddeeff")
@@ -75,3 +77,31 @@ def test_press_and_response_roundtrip() -> None:
 def test_encrypted_response_auth_error() -> None:
     with pytest.raises(InvalidKeyError):
         parse_encrypted_response(KEY, b"\x01\xd0")
+
+
+def test_battery_percent() -> None:
+    assert battery_mv_to_percent(1700) == 0
+    assert battery_mv_to_percent(1800) == 0
+    assert battery_mv_to_percent(2500) == 50
+    assert battery_mv_to_percent(3200) == 100
+    assert battery_mv_to_percent(3300) == 100
+
+
+def test_parse_system_info() -> None:
+    data = (
+        (123456).to_bytes(4, "little")
+        + (2950).to_bytes(2, "little")
+        + bytes([4, 3])
+        + (1700000000).to_bytes(4, "little")
+        + bytes([1, 2, 3])
+        + b"Why Cloud\x00"
+    )
+    info = parse_system_info(data)
+    assert info["serial"] == 123456
+    assert info["battery_mv"] == 2950
+    assert info["battery_percent"] == 82
+    assert info["max_actions"] == 4
+    assert info["cloned_mask"] == 3
+    assert info["production"] == 1700000000
+    assert info["version"] == "1.2.3"
+    assert info["name"] == "Why Cloud"

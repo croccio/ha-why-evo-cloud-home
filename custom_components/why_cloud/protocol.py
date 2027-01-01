@@ -17,6 +17,12 @@ REQUEST_ID = 0x01
 # Encrypted commands (first plaintext byte).
 CMD_PRESS_ACTION = 0x01
 CMD_PING = 0x0C
+CMD_SYSTEM_INFO = 0xFF
+
+# The device reports battery voltage in millivolts (2 bytes, little endian).
+# These limits are used to convert it to an approximate percentage.
+BATTERY_LOW_MV = 1800
+BATTERY_HIGH_MV = 3200
 
 # Raw (unencrypted) security commands.
 RAW_COMMAND_ID = 0x90
@@ -241,3 +247,47 @@ def parse_key(value: str) -> bytes:
         return bytes.fromhex(cleaned)
     except ValueError as err:
         raise ValueError("Key contains non-hexadecimal characters") from err
+
+
+def parse_system_info(data: bytes) -> dict[str, object]:
+    """Parse the response data of the 0xFF system info command.
+
+    ``data`` is the decrypted payload after the status byte, matching the
+    layout parsed by the official app:
+    serial (4), battery mV (2), maxActions (1), clonedMask (1),
+    production epoch (4), version major/minor/patch (3), name (rest).
+    """
+    if len(data) < 15:
+        raise ProtocolError("System info response too short")
+
+    serial = int.from_bytes(data[0:4], "little")
+    battery_mv = int.from_bytes(data[4:6], "little")
+    max_actions = data[6]
+    cloned_mask = data[7]
+    production = int.from_bytes(data[8:12], "little")
+    version = f"{data[12]}.{data[13]}.{data[14]}"
+    name = data[15:].split(b"\x00", 1)[0].decode("utf-8", "ignore")
+
+    return {
+        "serial": serial,
+        "battery_mv": battery_mv,
+        "battery_percent": battery_mv_to_percent(battery_mv),
+        "max_actions": max_actions,
+        "cloned_mask": cloned_mask,
+        "production": production,
+        "version": version,
+        "name": name,
+    }
+
+
+def battery_mv_to_percent(battery_mv: int) -> int:
+    """Convert the reported battery voltage to an approximate percentage."""
+    if battery_mv <= BATTERY_LOW_MV:
+        return 0
+    if battery_mv >= BATTERY_HIGH_MV:
+        return 100
+    return round(
+        (battery_mv - BATTERY_LOW_MV)
+        / (BATTERY_HIGH_MV - BATTERY_LOW_MV)
+        * 100
+    )

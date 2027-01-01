@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-
+from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 from homeassistant.core import HomeAssistant
@@ -21,6 +21,7 @@ from .const import (
 from .protocol import (
     CMD_PING,
     CMD_PRESS_ACTION,
+    CMD_SYSTEM_INFO,
     RAW_COMMAND_ID,
     DeviceError,
     FrameAssembler,
@@ -32,6 +33,7 @@ from .protocol import (
     encrypt_command,
     parse_encrypted_response,
     parse_raw_key_response,
+    parse_system_info,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -50,20 +52,39 @@ class CannotConnectError(WhyCloudError):
 
 
 class WhyCloudSession:
-    """An ephemeral BLE connection to a Why Cloud remote."""
+    """A BLE connection to a Why Cloud remote, usable as a context manager."""
 
-    def __init__(self, hass: HomeAssistant, address: str, name: str) -> None:
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        address: str,
+        name: str,
+        disconnected_callback: Callable[[], None] | None = None,
+    ) -> None:
         self._hass = hass
         self._address = address
         self._name = name
+        self._disconnected_callback = disconnected_callback
         self._client: BleakClient | None = None
         self._assembler = FrameAssembler()
         self._responses: asyncio.Queue[bytes] = asyncio.Queue()
 
-    async def __aenter__(self) -> WhyCloudSession:
-        from bleak import BleakClient, BleakError
-        from bleak_retry_connector import establish_connection
-        from homeassistant.components.bluetooth import async_ble_device_from_address
+    def is_connected(self) -> bool:
+        """Return True if the BLE link is currently up."""
+        return self._client is not None and self._client.is_connected
+
+    async def connect(self) -> None:
+        """Open the GATT connection and subscribe to indications."""
+        from bleak_retry_connector import (
+            BleakClientWithServiceCache,
+            establish_connection,
+        )
+        from homeassistant.components.bluetooth import (
+            async_ble_device_from_address,
+        )
+
+        if self.is_connected():
+            return
 
         ble_device = async_ble_device_from_address(
             self._hass, self._address, connectable=True
@@ -73,36 +94,39 @@ class WhyCloudSession:
                 f"Device {self._address} not found in Bluetooth cache"
             )
 
+        def _on_disconnect(_client: object) -> None:
+            _LOGGER.debug("Disconnected from %s", self._address)
+            if self._disconnected_callback is not None:
+                self._disconnected_callback()
+
         try:
             client = await asyncio.wait_for(
                 establish_connection(
-                    BleakClient,
+                    BleakClientWithServiceCache,
                     ble_device,
                     self._name or self._address,
+                    disconnected_callback=_on_disconnect,
                     max_attempts=2,
                 ),
                 timeout=CONNECT_TIMEOUT,
             )
-        except (BleakError, TimeoutError, OSError) as err:
-            raise CannotConnectError(f"Connection failed: {err}") from err
-        except Exception as err:  # noqa: BLE001 - bleak_retry_connector errors
+        except Exception as err:  # noqa: BLE001 - bleak / retry errors
             raise CannotConnectError(f"Connection failed: {err}") from err
 
         self._client = client
+        self._assembler = FrameAssembler()
         try:
-            await client.start_notify(NOTIFY_CHAR_UUID, self._handle_notification)
+            await client.start_notify(
+                NOTIFY_CHAR_UUID, self._handle_notification
+            )
         except Exception as err:  # noqa: BLE001
-            await self._disconnect()
+            await self.disconnect()
             raise CannotConnectError(
                 f"Unable to enable notifications: {err}"
             ) from err
 
-        return self
-
-    async def __aexit__(self, exc_type, exc, tb) -> None:
-        await self._disconnect()
-
-    async def _disconnect(self) -> None:
+    async def disconnect(self) -> None:
+        """Close the GATT connection."""
         client = self._client
         self._client = None
         if client is not None:
@@ -110,6 +134,13 @@ class WhyCloudSession:
                 await client.disconnect()
             except Exception:  # noqa: BLE001 - best effort cleanup
                 _LOGGER.debug("Error while disconnecting", exc_info=True)
+
+    async def __aenter__(self) -> WhyCloudSession:
+        await self.connect()
+        return self
+
+    async def __aexit__(self, exc_type, exc, tb) -> None:
+        await self.disconnect()
 
     def _handle_notification(self, sender, data: bytearray) -> None:
         try:
@@ -188,6 +219,11 @@ class WhyCloudSession:
     async def press_action(self, key: bytes, action: int) -> None:
         """Press action 0..3 on the remote."""
         await self.request_encrypted(key, bytes([CMD_PRESS_ACTION, action]))
+
+    async def read_system_info(self, key: bytes) -> dict[str, object]:
+        """Read battery, firmware, serial and other system information."""
+        data = await self.request_encrypted(key, bytes([CMD_SYSTEM_INFO]))
+        return parse_system_info(data)
 
 
 async def async_fetch_key_with_pin(
