@@ -11,8 +11,10 @@ from __future__ import annotations
 from cryptography.hazmat.primitives import padding
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
-# Request id used by the app for encrypted commands.
+# Request id used by the app for most encrypted commands.
 REQUEST_ID = 0x01
+# The system info command (0xFF) is sent with request id 20 in the app.
+REQUEST_ID_SYSTEM_INFO = 0x14
 
 # Encrypted commands (first plaintext byte).
 CMD_PRESS_ACTION = 0x01
@@ -180,9 +182,11 @@ def _aes_decrypt(key: bytes, data: bytes) -> bytes:
 # ---------------------------------------------------------------------------
 
 
-def encrypt_command(key: bytes, plaintext: bytes) -> bytes:
+def encrypt_command(
+    key: bytes, plaintext: bytes, request_id: int = REQUEST_ID
+) -> bytes:
     """Return the application payload for an encrypted command."""
-    return bytes([REQUEST_ID]) + _aes_encrypt(key, plaintext)
+    return bytes([request_id]) + _aes_encrypt(key, plaintext)
 
 
 def encode_press_action(key: bytes, action: int) -> bytes:
@@ -197,13 +201,22 @@ def encode_ping(key: bytes) -> bytes:
     return encrypt_command(key, bytes([CMD_PING]))
 
 
-def parse_encrypted_response(key: bytes, payload: bytes) -> tuple[int, bytes]:
+def encode_system_info(key: bytes) -> bytes:
+    """Build the encrypted system info request (battery, firmware, etc.)."""
+    return encrypt_command(
+        key, bytes([CMD_SYSTEM_INFO]), request_id=REQUEST_ID_SYSTEM_INFO
+    )
+
+
+def parse_encrypted_response(
+    key: bytes, payload: bytes, request_id: int = REQUEST_ID
+) -> tuple[int, bytes]:
     """Decode an encrypted response payload into (status, data)."""
     if not payload:
         raise ProtocolError("Empty response")
     if len(payload) == 2 and payload[1] in AUTH_ERROR_STATUSES:
         raise InvalidKeyError(f"Security error 0x{payload[1]:02X}")
-    if payload[0] != REQUEST_ID:
+    if payload[0] != request_id:
         raise ProtocolError(f"Unexpected request id 0x{payload[0]:02X}")
     try:
         plaintext = _aes_decrypt(key, payload[1:])

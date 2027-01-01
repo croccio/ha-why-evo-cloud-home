@@ -56,6 +56,21 @@ MANUAL_ADDRESS = "__manual__"
 MAC_RE = re.compile(r"^([0-9A-F]{2}:){5}[0-9A-F]{2}$")
 PIN_RE = re.compile(r"^\d{8}$")
 
+# Why Cloud / Why Evo advertising manufacturer data starts with 0x1C 0x3F.
+WHY_MANUFACTURER_PREFIX = b"\x1c\x3f"
+
+
+def _is_why_remote(info: BluetoothServiceInfoBleak) -> bool:
+    """Return True if the advertisement looks like a Why Cloud remote."""
+    if SERVICE_UUID.lower() in {uuid.lower() for uuid in info.service_uuids}:
+        return True
+    if info.rssi <= -95:
+        return False
+    return any(
+        len(data) >= 10 and data.startswith(WHY_MANUFACTURER_PREFIX)
+        for data in info.manufacturer_data.values()
+    )
+
 
 class WhyCloudConfigFlow(ConfigFlow, domain=DOMAIN):
     """Handle a config flow for Why Cloud."""
@@ -108,6 +123,8 @@ class WhyCloudConfigFlow(ConfigFlow, domain=DOMAIN):
             async_discovered_service_info(self.hass, connectable=True),
             key=lambda item: ((item.name or "").lower(), item.address),
         ):
+            if not _is_why_remote(info):
+                continue
             address = info.address.upper()
             if address in configured or address in seen:
                 continue

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1 - 2027-01-01
+
+- Config flow now lists only Why Cloud / Why Evo remotes, identified by their manufacturer data signature (`1C 3F`) or service UUID.
+- Fixed system info command to use request id 20 (0x14) like the official app, restoring battery/voltage/firmware sensors.
+
 ## 0.2.0 - 2027-01-01
 
 - Added battery percentage sensor, battery voltage diagnostic sensor and firmware version sensor.

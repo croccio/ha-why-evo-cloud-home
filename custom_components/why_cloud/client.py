@@ -21,8 +21,9 @@ from .const import (
 from .protocol import (
     CMD_PING,
     CMD_PRESS_ACTION,
-    CMD_SYSTEM_INFO,
     RAW_COMMAND_ID,
+    REQUEST_ID,
+    REQUEST_ID_SYSTEM_INFO,
     DeviceError,
     FrameAssembler,
     InvalidKeyError,
@@ -30,6 +31,7 @@ from .protocol import (
     ProtocolError,
     encode_frames,
     encode_raw_get_key,
+    encode_system_info,
     encrypt_command,
     parse_encrypted_response,
     parse_raw_key_response,
@@ -199,11 +201,18 @@ class WhyCloudSession:
         """Send a raw (unencrypted) 0x90 command and return its payload."""
         return await self._request(payload, RAW_COMMAND_ID)
 
-    async def request_encrypted(self, key: bytes, plaintext: bytes) -> bytes:
+    async def request_encrypted(
+        self,
+        key: bytes,
+        plaintext: bytes,
+        request_id: int = REQUEST_ID,
+    ) -> bytes:
         """Send an encrypted command and return its data (status checked)."""
-        payload = encrypt_command(key, plaintext)
+        payload = encrypt_command(key, plaintext, request_id=request_id)
         response = await self._request(payload, payload[0])
-        status, data = parse_encrypted_response(key, response)
+        status, data = parse_encrypted_response(
+            key, response, request_id=request_id
+        )
         if status != 0:
             raise DeviceError(status)
         return data
@@ -222,7 +231,13 @@ class WhyCloudSession:
 
     async def read_system_info(self, key: bytes) -> dict[str, object]:
         """Read battery, firmware, serial and other system information."""
-        data = await self.request_encrypted(key, bytes([CMD_SYSTEM_INFO]))
+        payload = encode_system_info(key)
+        response = await self._request(payload, payload[0])
+        status, data = parse_encrypted_response(
+            key, response, request_id=REQUEST_ID_SYSTEM_INFO
+        )
+        if status != 0:
+            raise DeviceError(status)
         return parse_system_info(data)
 
 

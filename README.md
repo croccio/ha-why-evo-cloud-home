@@ -68,8 +68,9 @@ then restart Home Assistant.
 ## Configuration
 
 1. Go to **Settings → Devices & services → Add integration** and search for **Why Cloud Home**.
-2. Select the remote discovered by Home Assistant Bluetooth, or choose **Enter MAC address
-   manually** and type it (`AA:BB:CC:DD:EE:FF`).
+2. Select the remote discovered by Home Assistant Bluetooth (the list is filtered to show
+   only Why Cloud / Why Evo remotes matching the vendor advertising signature), or choose
+   **Enter MAC address manually** and type it (`AA:BB:CC:DD:EE:FF`).
 3. Choose the authentication method:
    - **8-digit PIN of the remote**: the integration asks the remote for its AES key and
      verifies it with an encrypted ping.

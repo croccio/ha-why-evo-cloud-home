@@ -16,6 +16,7 @@ from custom_components.why_cloud.protocol import (
     parse_raw_key_response,
     parse_system_info,
     battery_mv_to_percent,
+    encode_system_info,
 )
 
 KEY = bytes.fromhex("00112233445566778899aabbccddeeff")
@@ -77,6 +78,12 @@ def test_press_and_response_roundtrip() -> None:
 def test_encrypted_response_auth_error() -> None:
     with pytest.raises(InvalidKeyError):
         parse_encrypted_response(KEY, b"\x01\xd0")
+
+
+def test_system_info_request_id() -> None:
+    payload = encode_system_info(KEY)
+    assert payload[0] == 0x14
+    assert len(payload) == 17
 
 
 def test_battery_percent() -> None:
