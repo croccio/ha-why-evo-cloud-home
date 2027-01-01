@@ -35,13 +35,6 @@
         "data": {
           "key": "AES key"
         }
-      },
-      "always_connected": {
-        "title": "Always-on connection",
-        "description": "Keep the Bluetooth connection to the remote always open. This gives faster button presses and live status, but uses more remote battery and prevents the phone app from connecting at the same time.",
-        "data": {
-          "always_connected": "Keep connection always active"
-        }
       }
     },
     "error": {
@@ -87,8 +80,8 @@
       }
     },
     "binary_sensor": {
-      "connected": {
-        "name": "Connected"
+      "reachable": {
+        "name": "Reachable"
       }
     }
   },
@@ -98,16 +91,6 @@
     },
     "invalid_key": {
       "message": "The remote rejected the encryption key. Reconfigure the integration with a valid PIN or AES key."
-    }
-  },
-  "options": {
-    "step": {
-      "init": {
-        "title": "Why Cloud Home options",
-        "data": {
-          "always_connected": "Keep connection always active"
-        }
-      }
     }
   }
 }

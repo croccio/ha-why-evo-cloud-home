@@ -22,13 +22,12 @@ to the remote through its own Bluetooth stack.
 
 - **Four `button` entities** (`Button 1` … `Button 4`), one for each action configured on
   the remote (indices 0–3).
-- **On-demand or always-on BLE connection**: by default each press opens a short-lived
+- **On-demand BLE connection** (like the official app): each press opens a short-lived
   connection, sends the encrypted command, waits for the acknowledgement and disconnects.
-  An optional **always-on connection** keeps the BLE link open for faster presses and
-  live status; it can be enabled during setup or later in the integration options.
+  If the remote disconnected or went out of range, the next press simply reconnects.
 - **Status and diagnostics**: battery percentage, battery voltage, firmware version and a
-  connected binary sensor. Battery is refreshed on every press / poll; with the always-on
-  connection it is polled periodically over the existing link.
+  reachable binary sensor. Battery is refreshed on every press and by the periodic poll
+  every 6 hours.
 - **Authentication** with the remote's **8-digit PIN** (the AES key is read from the remote
   automatically) or with a **manually entered AES key** (32 hex characters).
 - **Native Home Assistant entity management**: rename the buttons and show/hide them from
@@ -98,7 +97,7 @@ Sensors and status entities:
 | `Battery` / `Batteria` | Approximate battery percentage (from the reported mV) |
 | `Battery voltage` / `Tensione batteria` | Raw battery voltage, diagnostic |
 | `Firmware version` / `Versione firmware` | Remote firmware version, diagnostic |
-| `Connected` / `Connesso` | Whether a BLE connection is currently open |
+| `Reachable` / `Raggiungibile` | Whether the remote answered the last connection attempt |
 
 - **Rename**: Entity settings → rename (the integration does not force names from the
   app).
@@ -122,19 +121,6 @@ The protocol was reconstructed by decompiling the official **Why Cloud 2.4.0** A
 - PIN key retrieval: raw command `0x90 0x02` followed by the 8-digit PIN encoded as a
   32-bit little-endian integer; the remote answers with its 16-byte AES key.
 
-## Always-on connection
-
-The always-on option keeps the BLE connection open and reconnects automatically if it
-drops. This makes button presses immediate and keeps the `Connected` status live, but it
-has trade-offs:
-
-- it drains the remote battery faster;
-- the official phone app cannot connect while Home Assistant holds the link;
-- it occupies one BLE connection slot on the Bluetooth adapter/proxy.
-
-With always-on disabled, the integration connects only for a button press or for the
-periodic battery poll (every 6 hours), then disconnects immediately.
-
 ## Limitations
 
 - Programming, copying and editing remotes is **not** supported: keep using the official
@@ -142,7 +128,9 @@ periodic battery poll (every 6 hours), then disconnects immediately.
 - Battery percentage is approximated from the raw voltage (linear 1.8 V–3.2 V range);
   the raw voltage sensor is provided as well.
 - Each press needs a BLE connection, so it takes a moment and fails if the remote is
-  asleep, out of range or connected to the phone.
+  asleep, out of range or connected to the phone. The remote closes idle connections
+  after about 20 seconds; the integration reconnects automatically on the next press
+  or by the periodic poll.
 
 ## Troubleshooting
 

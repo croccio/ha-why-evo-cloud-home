@@ -4,7 +4,8 @@
 
 - Config flow now lists only Why Cloud / Why Evo remotes, identified by their manufacturer data signature (`1C 3F`) or service UUID.
 - Fixed system info command to use request id 20 (0x14) like the official app, restoring battery/voltage/firmware sensors.
-- Always-on mode now sends a keepalive ping every 10 seconds, reconnects immediately when the remote advertises again, and backs off while out of range.
+- Matched the official app behaviour: connections are opened on demand for each press/poll and closed afterwards; removed the always-on option and periodic keepalive.
+- Status binary sensor now reports whether the remote answered the last connection attempt (`Reachable`).
 
 ## 0.2.0 - 2027-01-01
 

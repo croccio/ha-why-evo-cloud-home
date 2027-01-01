@@ -8,7 +8,6 @@ MODEL = "Why Cloud"
 CONF_ADDRESS = "address"
 CONF_AUTH_METHOD = "auth_method"
 CONF_KEY = "key"
-CONF_ALWAYS_CONNECTED = "always_connected"
 CONF_PIN = "pin"
 
 AUTH_METHOD_PIN = "pin"

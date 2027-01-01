@@ -22,20 +22,21 @@ async def async_setup_entry(
 ) -> None:
     """Set up Why Cloud binary sensors."""
     coordinator: WhyCloudCoordinator = hass.data[DOMAIN][entry.entry_id]
-    async_add_entities([WhyCloudConnectedBinarySensor(coordinator)])
+    async_add_entities([WhyCloudReachableBinarySensor(coordinator)])
 
 
-class WhyCloudConnectedBinarySensor(
+class WhyCloudReachableBinarySensor(
     CoordinatorEntity[WhyCloudCoordinator], BinarySensorEntity
 ):
-    """Connectivity status of the BLE link to the remote."""
+    """Whether the remote answered the last connection attempt."""
 
     _attr_has_entity_name = True
     _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
-    _attr_translation_key = "connected"
+    _attr_translation_key = "reachable"
 
     def __init__(self, coordinator: WhyCloudCoordinator) -> None:
         super().__init__(coordinator)
+        # Keep the original unique_id so existing entity IDs are preserved.
         self._attr_unique_id = f"{coordinator.entry.entry_id}_connected"
 
     @property
@@ -45,10 +46,10 @@ class WhyCloudConnectedBinarySensor(
 
     @property
     def available(self) -> bool:
-        """Connectivity should still be reported when the remote is unreachable."""
+        """Reachability should still be reported when the remote is unreachable."""
         return True
 
     @property
     def is_on(self) -> bool:
-        """Return True when a BLE connection is currently established."""
-        return self.coordinator.connected
+        """Return True if the remote answered the last attempt."""
+        return self.coordinator.reachable
