@@ -127,8 +127,9 @@ The protocol was reconstructed by decompiling the official **Why Cloud 2.4.0** A
   firmware returns 0 for that field.
 - Each press needs a BLE connection, so it takes a moment and fails if the remote is
   asleep, out of range or connected to the phone. The remote closes idle connections
-  after about 20 seconds; the integration reconnects automatically on the next press
-  or by the periodic poll.
+  after about 20 seconds; on the next press or periodic poll the integration waits up
+  to 3 seconds for the remote to advertise again and retries the connection up to
+  3 times with a 2 second delay before giving up.
 
 ## Troubleshooting
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.3 - 2027-01-01
+
+- Made reconnection robust like the official app: wait up to 3 seconds for a fresh advertisement, retry up to 3 connection attempts with a 2 second delay and an 8 second per-attempt timeout, and re-enable notifications on each attempt.
+
 ## 0.2.2 - 2027-01-01
 
 - Removed the battery percentage and battery voltage sensors: the official app parses the battery field but never exposes it, and firmware 1.1.10 reports 0. Kept firmware version and reachable status sensors.

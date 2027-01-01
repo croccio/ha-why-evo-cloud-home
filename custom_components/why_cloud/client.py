@@ -5,15 +5,19 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Callable
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 
 if TYPE_CHECKING:
     from bleak import BleakClient
 
 from .const import (
-    CONNECT_TIMEOUT,
+    ADVERTISEMENT_WAIT_TIMEOUT,
+    CONNECT_ATTEMPTS,
+    CONNECT_ATTEMPT_TIMEOUT,
+    CONNECT_RETRY_DELAY,
+    CONNECT_TOTAL_TIMEOUT,
     NOTIFY_CHAR_UUID,
     RESPONSE_TIMEOUT,
     WRITE_CHAR_UUID,
@@ -75,57 +79,146 @@ class WhyCloudSession:
         """Return True if the BLE link is currently up."""
         return self._client is not None and self._client.is_connected
 
+    async def _async_find_device(
+        self, *, wait_for_fresh: bool = False
+    ) -> Any | None:
+        """Return the latest connectable BLEDevice for the remote.
+
+        Wait up to ADVERTISEMENT_WAIT_TIMEOUT for an advertisement when the
+        device is not cached yet, or when retrying after a failed attempt.
+        """
+        from homeassistant.components.bluetooth import (
+            BluetoothCallbackMatcher,
+            BluetoothScanningMode,
+            async_ble_device_from_address,
+            async_register_callback,
+        )
+
+        device = async_ble_device_from_address(
+            self._hass, self._address, connectable=True
+        )
+        if device is not None and not wait_for_fresh:
+            return device
+
+        loop = asyncio.get_running_loop()
+        future: asyncio.Future[None] = loop.create_future()
+
+        @callback
+        def _on_advertisement(_service_info: object, _change: object) -> None:
+            if not future.done():
+                future.set_result(None)
+
+        cancel = async_register_callback(
+            self._hass,
+            _on_advertisement,
+            BluetoothCallbackMatcher(address=self._address, connectable=True),
+            BluetoothScanningMode.PASSIVE,
+        )
+        try:
+            await asyncio.wait_for(future, ADVERTISEMENT_WAIT_TIMEOUT)
+        except TimeoutError:
+            pass
+        finally:
+            cancel()
+
+        return (
+            async_ble_device_from_address(
+                self._hass, self._address, connectable=True
+            )
+            or device
+        )
+
     async def connect(self) -> None:
         """Open the GATT connection and subscribe to indications."""
         from bleak_retry_connector import (
             BleakClientWithServiceCache,
             establish_connection,
         )
-        from homeassistant.components.bluetooth import (
-            async_ble_device_from_address,
-        )
 
         if self.is_connected():
             return
 
-        ble_device = async_ble_device_from_address(
-            self._hass, self._address, connectable=True
-        )
-        if ble_device is None:
-            raise DeviceNotFoundError(
-                f"Device {self._address} not found in Bluetooth cache"
-            )
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + CONNECT_TOTAL_TIMEOUT
+        last_error: Exception | None = None
 
-        def _on_disconnect(_client: object) -> None:
-            _LOGGER.debug("Disconnected from %s", self._address)
-            if self._disconnected_callback is not None:
-                self._disconnected_callback()
+        for attempt in range(CONNECT_ATTEMPTS):
+            if attempt > 0:
+                remaining = deadline - loop.time()
+                if remaining <= 0:
+                    break
+                await asyncio.sleep(min(CONNECT_RETRY_DELAY, remaining))
 
-        try:
-            client = await asyncio.wait_for(
-                establish_connection(
-                    BleakClientWithServiceCache,
-                    ble_device,
-                    self._name or self._address,
-                    disconnected_callback=_on_disconnect,
-                    max_attempts=2,
-                ),
-                timeout=CONNECT_TIMEOUT,
+            ble_device = await self._async_find_device(
+                wait_for_fresh=attempt > 0
             )
-        except Exception as err:  # noqa: BLE001 - bleak / retry errors
-            raise CannotConnectError(f"Connection failed: {err}") from err
+            if ble_device is None:
+                last_error = DeviceNotFoundError(
+                    f"Device {self._address} not found in Bluetooth cache"
+                )
+                continue
 
-        self._client = client
-        self._assembler = FrameAssembler()
-        try:
-            await client.start_notify(
-                NOTIFY_CHAR_UUID, self._handle_notification
-            )
-        except Exception as err:  # noqa: BLE001
-            await self.disconnect()
-            raise CannotConnectError(
-                f"Unable to enable notifications: {err}"
-            ) from err
+            remaining = deadline - loop.time()
+            if remaining <= 0:
+                break
+
+            def _on_disconnect(_client: object) -> None:
+                _LOGGER.debug("Disconnected from %s", self._address)
+                if self._disconnected_callback is not None:
+                    self._disconnected_callback()
+
+            try:
+                client = await asyncio.wait_for(
+                    establish_connection(
+                        BleakClientWithServiceCache,
+                        ble_device,
+                        self._name or self._address,
+                        disconnected_callback=_on_disconnect,
+                        max_attempts=1,
+                    ),
+                    timeout=min(CONNECT_ATTEMPT_TIMEOUT, remaining),
+                )
+            except Exception as err:  # noqa: BLE001 - bleak / retry errors
+                last_error = err
+                _LOGGER.debug(
+                    "Connection attempt %s/%s to %s failed: %s",
+                    attempt + 1,
+                    CONNECT_ATTEMPTS,
+                    self._address,
+                    err,
+                )
+                continue
+
+            self._client = client
+            self._assembler = FrameAssembler()
+            try:
+                await asyncio.wait_for(
+                    client.start_notify(
+                        NOTIFY_CHAR_UUID, self._handle_notification
+                    ),
+                    timeout=min(
+                        CONNECT_ATTEMPT_TIMEOUT,
+                        max(deadline - loop.time(), 0.1),
+                    ),
+                )
+            except Exception as err:  # noqa: BLE001
+                await self.disconnect()
+                last_error = err
+                _LOGGER.debug(
+                    "Unable to enable notifications on %s (attempt %s/%s): %s",
+                    self._address,
+                    attempt + 1,
+                    CONNECT_ATTEMPTS,
+                    err,
+                )
+                continue
+            return
+
+        if isinstance(last_error, DeviceNotFoundError):
+            raise last_error
+        if last_error is None:
+            last_error = CannotConnectError("Connection timed out")
+        raise CannotConnectError(f"Connection failed: {last_error}") from last_error
 
     async def disconnect(self) -> None:
         """Close the GATT connection."""
