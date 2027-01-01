@@ -49,7 +49,7 @@ class WhyCloudButton(ButtonEntity):
     @property
     def device_info(self) -> DeviceInfo:
         """Return device information."""
-        data = self._entry.runtime_data
+        data = self.hass.data[DOMAIN][self._entry.entry_id]
         return DeviceInfo(
             identifiers={(DOMAIN, self._entry.entry_id)},
             connections={(CONNECTION_BLUETOOTH, data.address)},
@@ -60,7 +60,7 @@ class WhyCloudButton(ButtonEntity):
 
     async def async_press(self) -> None:
         """Press the action on the remote."""
-        data = self._entry.runtime_data
+        data = self.hass.data[DOMAIN][self._entry.entry_id]
         try:
             await async_press_action(
                 self.hass, data.address, data.name, data.key, self._action

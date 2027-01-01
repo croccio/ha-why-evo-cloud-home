@@ -5,10 +5,12 @@ from __future__ import annotations
 import asyncio
 import logging
 
-from bleak import BleakClient, BleakError
-from bleak_retry_connector import establish_connection
-from homeassistant.components.bluetooth import async_ble_device_from_address
+from typing import TYPE_CHECKING
+
 from homeassistant.core import HomeAssistant
+
+if TYPE_CHECKING:
+    from bleak import BleakClient
 
 from .const import (
     CONNECT_TIMEOUT,
@@ -58,6 +60,10 @@ class WhyCloudSession:
         self._responses: asyncio.Queue[bytes] = asyncio.Queue()
 
     async def __aenter__(self) -> WhyCloudSession:
+        from bleak import BleakClient, BleakError
+        from bleak_retry_connector import establish_connection
+        from homeassistant.components.bluetooth import async_ble_device_from_address
+
         ble_device = async_ble_device_from_address(
             self._hass, self._address, connectable=True
         )
@@ -67,13 +73,15 @@ class WhyCloudSession:
             )
 
         try:
-            async with asyncio.timeout(CONNECT_TIMEOUT):
-                client = await establish_connection(
+            client = await asyncio.wait_for(
+                establish_connection(
                     BleakClient,
                     ble_device,
                     self._name or self._address,
                     max_attempts=2,
-                )
+                ),
+                timeout=CONNECT_TIMEOUT,
+            )
         except (BleakError, TimeoutError, OSError) as err:
             raise CannotConnectError(f"Connection failed: {err}") from err
         except Exception as err:  # noqa: BLE001 - bleak_retry_connector errors
