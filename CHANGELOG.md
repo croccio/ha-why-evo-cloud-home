@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.4 - 2027-01-02
+
+- Restored a persistent BLE connection like the official app while Android Auto is active: the GATT link stays open, a keepalive ping is sent every 10 seconds to keep the remote awake, and the link reconnects automatically on advertisements after a disconnection.
+- Ignore Home Assistant's synchronous replay of cached advertisements when waiting for a fresh advertisement during reconnection.
+
 ## 0.2.3 - 2027-01-01
 
 - Made reconnection robust like the official app: wait up to 3 seconds for a fresh advertisement, retry up to 3 connection attempts with a 2 second delay and an 8 second per-attempt timeout, and re-enable notifications on each attempt.

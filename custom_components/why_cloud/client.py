@@ -102,9 +102,14 @@ class WhyCloudSession:
 
         loop = asyncio.get_running_loop()
         future: asyncio.Future[None] = loop.create_future()
+        registering = True
 
         @callback
         def _on_advertisement(_service_info: object, _change: object) -> None:
+            # Home Assistant replays the cached advertisement synchronously
+            # when a callback is registered: ignore it and wait for a new one.
+            if registering:
+                return
             if not future.done():
                 future.set_result(None)
 
@@ -114,6 +119,7 @@ class WhyCloudSession:
             BluetoothCallbackMatcher(address=self._address, connectable=True),
             BluetoothScanningMode.PASSIVE,
         )
+        registering = False
         try:
             await asyncio.wait_for(future, ADVERTISEMENT_WAIT_TIMEOUT)
         except TimeoutError:

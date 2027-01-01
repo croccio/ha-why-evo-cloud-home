@@ -4,11 +4,19 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Callable
 from datetime import timedelta
 from typing import Any
 
+from homeassistant.components.bluetooth import (
+    BluetoothCallbackMatcher,
+    BluetoothChange,
+    BluetoothScanningMode,
+    BluetoothServiceInfoBleak,
+    async_register_callback,
+)
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.device_registry import CONNECTION_BLUETOOTH, DeviceInfo
 from homeassistant.helpers.update_coordinator import (
     DataUpdateCoordinator,
@@ -20,8 +28,12 @@ from .const import DEFAULT_NAME, DOMAIN, MANUFACTURER, MODEL
 
 _LOGGER = logging.getLogger(__name__)
 
-# Like the official app, connections are opened on demand and closed after use.
-EPHEMERAL_POLL_INTERVAL = timedelta(hours=6)
+# The official app keeps the GATT connection open while Android Auto is active,
+# which also keeps the remote awake.  Ping it before the remote idle timeout
+# (~20 s) and reconnect when advertisements are seen again.
+KEEPALIVE_INTERVAL = timedelta(seconds=10)
+RECONNECT_INTERVAL = timedelta(seconds=15)
+SYSTEM_INFO_INTERVAL = 300.0  # seconds
 
 
 def build_device_info(coordinator: "WhyCloudCoordinator") -> DeviceInfo:
@@ -36,7 +48,7 @@ def build_device_info(coordinator: "WhyCloudCoordinator") -> DeviceInfo:
 
 
 class WhyCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
-    """Open a BLE connection when needed and poll battery/status."""
+    """Keep a persistent BLE connection to the remote and keep it alive."""
 
     def __init__(
         self,
@@ -50,7 +62,7 @@ class WhyCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             hass,
             _LOGGER,
             name=f"{DOMAIN}_{entry.entry_id}",
-            update_interval=EPHEMERAL_POLL_INTERVAL,
+            update_interval=None,
         )
         self.entry = entry
         self.address = address
@@ -58,50 +70,177 @@ class WhyCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.device_name = device_name
         self._lock = asyncio.Lock()
         self._shutdown = False
-        self._startup_task: asyncio.Task[Any] | None = None
+        self._session: WhyCloudSession | None = None
+        self._connection_task: asyncio.Task[Any] | None = None
+        self._cancel_bt_callback: Callable[[], None] | None = None
+        self._wake_event = asyncio.Event()
+        self._reconnect_not_before = 0.0
+        self._last_system_info: float | None = None
         self._reachable = False
 
     @property
     def reachable(self) -> bool:
-        """Return True if the remote answered the last connection attempt."""
+        """Return True if the remote is currently connected."""
         return self._reachable
 
     async def async_start(self) -> None:
-        """Kick off the initial refresh without blocking setup."""
-        self._startup_task = self.hass.async_create_task(
-            self._async_initial_refresh()
+        """Register for advertisements and start the background connection."""
+        self._cancel_bt_callback = async_register_callback(
+            self.hass,
+            self._handle_bluetooth_event,
+            BluetoothCallbackMatcher(address=self.address, connectable=True),
+            BluetoothScanningMode.PASSIVE,
+        )
+        self._connection_task = self.hass.async_create_task(
+            self._async_connection_loop()
         )
 
-    async def _async_initial_refresh(self) -> None:
-        try:
-            await self.async_refresh()
-        except Exception:  # noqa: BLE001
-            _LOGGER.debug(
-                "Initial refresh for %s failed", self.address, exc_info=True
-            )
-
     async def async_shutdown(self) -> None:
-        """Stop background work."""
+        """Close the session and stop background work."""
         self._shutdown = True
-        if self._startup_task is not None:
-            self._startup_task.cancel()
-            self._startup_task = None
+        if self._cancel_bt_callback is not None:
+            self._cancel_bt_callback()
+            self._cancel_bt_callback = None
+        task = self._connection_task
+        self._connection_task = None
+        if task is not None:
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
+            except Exception:  # noqa: BLE001
+                _LOGGER.debug(
+                    "Error stopping connection task for %s",
+                    self.address,
+                    exc_info=True,
+                )
+        self._wake_event.set()
+        async with self._lock:
+            await self._drop_session_locked()
         if hasattr(super(), "async_shutdown"):
             await super().async_shutdown()
 
+    def _handle_disconnect(self) -> None:
+        if self._shutdown:
+            return
+        session = self._session
+        if session is not None and session.is_connected():
+            return
+        _LOGGER.debug("Disconnected from %s", self.address)
+        if self._reachable:
+            self._reachable = False
+            self.async_update_listeners()
+        self._reconnect_not_before = 0.0
+        self._wake_event.set()
+
+    @callback
+    def _handle_bluetooth_event(
+        self,
+        service_info: BluetoothServiceInfoBleak,
+        change: BluetoothChange,
+    ) -> None:
+        """Try to reconnect as soon as the remote advertises again."""
+        if self._shutdown:
+            return
+        if self._session is not None and self._session.is_connected():
+            return
+        if asyncio.get_running_loop().time() < self._reconnect_not_before:
+            return
+        self._wake_event.set()
+
+    async def _drop_session_locked(self) -> None:
+        session = self._session
+        self._session = None
+        if session is not None:
+            await session.disconnect()
+
+    async def _ensure_connected_locked(self) -> WhyCloudSession:
+        session = self._session
+        if session is not None and session.is_connected():
+            return session
+        await self._drop_session_locked()
+        session = WhyCloudSession(
+            self.hass,
+            self.address,
+            self.device_name,
+            disconnected_callback=self._handle_disconnect,
+        )
+        try:
+            await session.connect()
+        except BaseException:
+            await session.disconnect()
+            raise
+        self._session = session
+        return session
+
+    async def _async_connection_loop(self) -> None:
+        """Keep the BLE link open, ping it regularly and reconnect if needed."""
+        loop = asyncio.get_running_loop()
+        while not self._shutdown:
+            info: dict[str, Any] | None = None
+            ok = False
+            try:
+                async with self._lock:
+                    if self._shutdown:
+                        return
+                    session = await self._ensure_connected_locked()
+                    now = loop.time()
+                    if (
+                        self._last_system_info is None
+                        or now - self._last_system_info >= SYSTEM_INFO_INTERVAL
+                    ):
+                        info = await session.read_system_info(self.key)
+                        self._last_system_info = now
+                    else:
+                        await session.ping(self.key)
+                    self._reachable = True
+                    ok = True
+            except asyncio.CancelledError:
+                raise
+            except Exception as err:  # noqa: BLE001 - BLE / protocol errors
+                _LOGGER.debug(
+                    "Connection to %s failed: %s", self.address, err
+                )
+                async with self._lock:
+                    await self._drop_session_locked()
+                self._reachable = False
+                self.async_update_listeners()
+
+            if ok:
+                self._reconnect_not_before = 0.0
+                if info is not None:
+                    self.async_set_updated_data(info)
+                else:
+                    self.async_update_listeners()
+                wait = KEEPALIVE_INTERVAL.total_seconds()
+            else:
+                wait = RECONNECT_INTERVAL.total_seconds()
+                self._reconnect_not_before = loop.time() + wait
+
+            if self._shutdown:
+                return
+            self._wake_event.clear()
+            try:
+                await asyncio.wait_for(self._wake_event.wait(), wait)
+            except asyncio.TimeoutError:
+                pass
+
     async def _async_update_data(self) -> dict[str, Any]:
+        """Refresh full system information on the persistent connection."""
         async with self._lock:
             try:
-                async with WhyCloudSession(
-                    self.hass, self.address, self.device_name
-                ) as session:
-                    info = await session.read_system_info(self.key)
+                session = await self._ensure_connected_locked()
+                info = await session.read_system_info(self.key)
             except Exception as err:
                 self._reachable = False
+                await self._drop_session_locked()
+                self._wake_event.set()
                 raise UpdateFailed(
                     f"Unable to read data from {self.address}: {err}"
                 ) from err
             self._reachable = True
+            self._last_system_info = asyncio.get_running_loop().time()
             return info
 
     async def _safe_read_system_info(
@@ -118,24 +257,27 @@ class WhyCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return None
 
     async def async_press(self, action: int) -> None:
-        """Connect on demand, press an action, then disconnect."""
+        """Press an action, reusing the persistent connection."""
         info: dict[str, Any] | None = None
         async with self._lock:
             if self._shutdown:
                 raise UpdateFailed("Integration is unloading")
 
             try:
-                async with WhyCloudSession(
-                    self.hass, self.address, self.device_name
-                ) as session:
-                    await session.press_action(self.key, action)
-                    info = await self._safe_read_system_info(session)
+                session = await self._ensure_connected_locked()
+                await session.press_action(self.key, action)
+                self._reachable = True
+                info = await self._safe_read_system_info(session)
+                if info is not None:
+                    self._last_system_info = asyncio.get_running_loop().time()
             except Exception:
                 self._reachable = False
+                await self._drop_session_locked()
+                self._reconnect_not_before = 0.0
+                self._wake_event.set()
                 self.async_update_listeners()
                 raise
 
-        self._reachable = True
         if info is not None:
             self.async_set_updated_data(info)
         else:
