@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.5 - 2027-01-02
+
+- Fixed Home Assistant startup hanging: run the persistent connection loop as a background task instead of a regular tracked task.
+
 ## 0.2.4 - 2027-01-02
 
 - Restored a persistent BLE connection like the official app while Android Auto is active: the GATT link stays open, a keepalive ping is sent every 10 seconds to keep the remote awake, and the link reconnects automatically on advertisements after a disconnection.

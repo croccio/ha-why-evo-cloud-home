@@ -91,8 +91,11 @@ class WhyCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             BluetoothCallbackMatcher(address=self.address, connectable=True),
             BluetoothScanningMode.PASSIVE,
         )
-        self._connection_task = self.hass.async_create_task(
-            self._async_connection_loop()
+        # Long-running loop: must be a background task so it does not block
+        # Home Assistant startup (async_block_till_done waits for normal tasks).
+        self._connection_task = self.hass.async_create_background_task(
+            self._async_connection_loop(),
+            f"{DOMAIN}_{self.entry.entry_id}_connection",
         )
 
     async def async_shutdown(self) -> None:
