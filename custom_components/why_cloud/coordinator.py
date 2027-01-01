@@ -7,8 +7,15 @@ import logging
 from datetime import timedelta
 from typing import Any
 
+from homeassistant.components.bluetooth import (
+    BluetoothCallbackMatcher,
+    BluetoothChange,
+    BluetoothScanningMode,
+    BluetoothServiceInfoBleak,
+    async_register_callback,
+)
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.device_registry import CONNECTION_BLUETOOTH, DeviceInfo
 from homeassistant.helpers.update_coordinator import (
     DataUpdateCoordinator,
@@ -20,7 +27,9 @@ from .const import DEFAULT_NAME, DOMAIN, MANUFACTURER, MODEL
 
 _LOGGER = logging.getLogger(__name__)
 
-ALWAYS_CONNECTED_INTERVAL = timedelta(seconds=300)
+ALWAYS_CONNECTED_INTERVAL = timedelta(seconds=10)
+RECONNECT_BACKOFF_INTERVAL = timedelta(seconds=60)
+SYSTEM_INFO_INTERVAL = 300.0
 EPHEMERAL_POLL_INTERVAL = timedelta(hours=6)
 RECONNECT_DELAY = 3
 
@@ -68,6 +77,8 @@ class WhyCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._shutdown = False
         self._startup_task: asyncio.Task[Any] | None = None
         self._refresh_scheduled = False
+        self._last_system_info: float | None = None
+        self._cancel_bt_callback = None
 
     @property
     def connected(self) -> bool:
@@ -80,6 +91,13 @@ class WhyCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     async def async_start(self) -> None:
         """Kick off the initial refresh without blocking setup."""
+        if self.always_connected:
+            self._cancel_bt_callback = async_register_callback(
+                self.hass,
+                self._handle_bluetooth_event,
+                BluetoothCallbackMatcher(address=self.address),
+                BluetoothScanningMode.PASSIVE,
+            )
         self._startup_task = self.hass.async_create_task(
             self._async_initial_refresh()
         )
@@ -95,6 +113,9 @@ class WhyCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     async def async_shutdown(self) -> None:
         """Close the session and stop background work."""
         self._shutdown = True
+        if self._cancel_bt_callback is not None:
+            self._cancel_bt_callback()
+            self._cancel_bt_callback = None
         if self._startup_task is not None:
             self._startup_task.cancel()
             self._startup_task = None
@@ -113,17 +134,28 @@ class WhyCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if self._shutdown:
             return
         self.async_update_listeners()
-        if not self.always_connected:
-            return
-        self.hass.async_create_task(self._async_delayed_reconnect())
+        if self.always_connected:
+            self._schedule_reconnect(RECONNECT_DELAY)
 
-    async def _async_delayed_reconnect(self) -> None:
-        if self._refresh_scheduled or self._shutdown:
+    @callback
+    def _handle_bluetooth_event(
+        self, service_info: BluetoothServiceInfoBleak, change: BluetoothChange
+    ) -> None:
+        """Reconnect promptly as soon as the remote advertises again."""
+        if self._shutdown or not self.always_connected or self.connected:
+            return
+        self._schedule_reconnect(1)
+
+    def _schedule_reconnect(self, delay: float) -> None:
+        if self._shutdown or not self.always_connected or self._refresh_scheduled:
             return
         self._refresh_scheduled = True
+        self.hass.async_create_task(self._async_delayed_reconnect(delay))
+
+    async def _async_delayed_reconnect(self, delay: float) -> None:
         try:
-            await asyncio.sleep(RECONNECT_DELAY)
-            if not self._shutdown:
+            await asyncio.sleep(delay)
+            if not self._shutdown and not self.connected:
                 await self.async_request_refresh()
         finally:
             self._refresh_scheduled = False
@@ -149,7 +181,21 @@ class WhyCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             try:
                 if self.always_connected:
                     session = await self._ensure_connected()
-                    return await session.read_system_info(self.key)
+                    loop = asyncio.get_running_loop()
+                    now = loop.time()
+                    if (
+                        self.data is None
+                        or self._last_system_info is None
+                        or now - self._last_system_info >= SYSTEM_INFO_INTERVAL
+                    ):
+                        info = await session.read_system_info(self.key)
+                        self._last_system_info = now
+                    else:
+                        # Keep the idle link alive between full system-info reads.
+                        await session.ping(self.key)
+                        info = dict(self.data)
+                    self.update_interval = ALWAYS_CONNECTED_INTERVAL
+                    return info
 
                 async with WhyCloudSession(
                     self.hass, self.address, self.device_name
@@ -158,6 +204,7 @@ class WhyCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             except Exception as err:
                 if self.always_connected:
                     await self._drop_session()
+                    self.update_interval = RECONNECT_BACKOFF_INTERVAL
                 raise UpdateFailed(
                     f"Unable to read data from {self.address}: {err}"
                 ) from err
@@ -198,6 +245,8 @@ class WhyCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     info = await self._safe_read_system_info(session)
 
         if info is not None:
+            if self.always_connected:
+                self.update_interval = ALWAYS_CONNECTED_INTERVAL
             self.async_set_updated_data(info)
         else:
             # Still notify connectivity listeners after an ephemeral press.
