@@ -1,0 +1,80 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Select remote",
+        "description": "Choose the Why Cloud remote found by Home Assistant Bluetooth, or enter its MAC address manually.",
+        "data": {
+          "address": "Remote"
+        }
+      },
+      "manual": {
+        "title": "Enter MAC address",
+        "description": "Enter the Bluetooth MAC address of the remote (for example AA:BB:CC:DD:EE:FF). Make sure the remote is awake by pressing one of its buttons.",
+        "data": {
+          "address": "MAC address"
+        }
+      },
+      "auth": {
+        "title": "Authentication",
+        "description": "Remote: {address}. Choose how to obtain the encryption key.",
+        "data": {
+          "auth_method": "Method"
+        }
+      },
+      "pin": {
+        "title": "Remote PIN",
+        "description": "Enter the 8-digit PIN of remote {address}. The remote must be awake and within Bluetooth range.",
+        "data": {
+          "pin": "PIN"
+        }
+      },
+      "key": {
+        "title": "Encryption key",
+        "description": "Enter the 32-character hexadecimal AES key for remote {address}.",
+        "data": {
+          "key": "AES key"
+        }
+      }
+    },
+    "error": {
+      "invalid_address": "Invalid MAC address",
+      "device_not_found": "Remote not found by Home Assistant Bluetooth. Move it closer, press a button to wake it and try again.",
+      "cannot_connect": "Unable to connect to the remote. Make sure it is awake, in range and not connected to the phone app.",
+      "invalid_pin": "The PIN was rejected by the remote",
+      "invalid_pin_format": "The PIN must be exactly 8 digits",
+      "invalid_key": "The remote rejected the AES key",
+      "invalid_key_format": "The key must be 32 hexadecimal characters",
+      "protocol_error": "Unexpected response from the remote",
+      "unknown": "Unexpected error"
+    },
+    "abort": {
+      "already_configured": "This remote is already configured",
+      "no_devices": "No Bluetooth devices found"
+    }
+  },
+  "entity": {
+    "button": {
+      "action_1": {
+        "name": "Button 1"
+      },
+      "action_2": {
+        "name": "Button 2"
+      },
+      "action_3": {
+        "name": "Button 3"
+      },
+      "action_4": {
+        "name": "Button 4"
+      }
+    }
+  },
+  "exceptions": {
+    "press_failed": {
+      "message": "Unable to press the button on the remote: {error}"
+    },
+    "invalid_key": {
+      "message": "The remote rejected the encryption key. Reconfigure the integration with a valid PIN or AES key."
+    }
+  }
+}

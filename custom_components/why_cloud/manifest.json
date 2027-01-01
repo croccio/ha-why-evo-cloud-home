@@ -1,0 +1,24 @@
+{
+  "domain": "why_cloud",
+  "name": "Why Cloud Home",
+  "bluetooth": [
+    {
+      "service_uuid": "d973f2e0-b19e-11e2-9e96-0800200c9a66"
+    }
+  ],
+  "codeowners": [
+    "@croccio"
+  ],
+  "config_flow": true,
+  "dependencies": [
+    "bluetooth"
+  ],
+  "documentation": "https://github.com/croccio/ha-why-evo-cloud-home",
+  "integration_type": "device",
+  "iot_class": "local_polling",
+  "issue_tracker": "https://github.com/croccio/ha-why-evo-cloud-home/issues",
+  "requirements": [
+    "bleak-retry-connector>=3.5.0"
+  ],
+  "version": "0.1.0"
+}

@@ -1,0 +1,80 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Seleziona il telecomando",
+        "description": "Scegli il telecomando Why Cloud rilevato dal Bluetooth di Home Assistant, oppure inserisci l'indirizzo MAC manualmente.",
+        "data": {
+          "address": "Telecomando"
+        }
+      },
+      "manual": {
+        "title": "Inserisci l'indirizzo MAC",
+        "description": "Inserisci l'indirizzo MAC Bluetooth del telecomando (esempio AA:BB:CC:DD:EE:FF). Assicurati che sia sveglio premendo un suo pulsante.",
+        "data": {
+          "address": "Indirizzo MAC"
+        }
+      },
+      "auth": {
+        "title": "Autenticazione",
+        "description": "Telecomando: {address}. Scegli come ottenere la chiave di cifratura.",
+        "data": {
+          "auth_method": "Metodo"
+        }
+      },
+      "pin": {
+        "title": "PIN del telecomando",
+        "description": "Inserisci il PIN di 8 cifre del telecomando {address}. Il telecomando deve essere sveglio e nel raggio Bluetooth.",
+        "data": {
+          "pin": "PIN"
+        }
+      },
+      "key": {
+        "title": "Chiave di cifratura",
+        "description": "Inserisci la chiave AES di 32 caratteri esadecimali del telecomando {address}.",
+        "data": {
+          "key": "Chiave AES"
+        }
+      }
+    },
+    "error": {
+      "invalid_address": "Indirizzo MAC non valido",
+      "device_not_found": "Telecomando non rilevato dal Bluetooth di Home Assistant. Avvicinalo, premi un pulsante per svegliarlo e riprova.",
+      "cannot_connect": "Impossibile connettersi al telecomando. Verifica che sia sveglio, in portata e non collegato all'app del telefono.",
+      "invalid_pin": "Il PIN è stato rifiutato dal telecomando",
+      "invalid_pin_format": "Il PIN deve avere esattamente 8 cifre",
+      "invalid_key": "Il telecomando ha rifiutato la chiave AES",
+      "invalid_key_format": "La chiave deve avere 32 caratteri esadecimali",
+      "protocol_error": "Risposta inattesa dal telecomando",
+      "unknown": "Errore imprevisto"
+    },
+    "abort": {
+      "already_configured": "Questo telecomando è già configurato",
+      "no_devices": "Nessun dispositivo Bluetooth trovato"
+    }
+  },
+  "entity": {
+    "button": {
+      "action_1": {
+        "name": "Pulsante 1"
+      },
+      "action_2": {
+        "name": "Pulsante 2"
+      },
+      "action_3": {
+        "name": "Pulsante 3"
+      },
+      "action_4": {
+        "name": "Pulsante 4"
+      }
+    }
+  },
+  "exceptions": {
+    "press_failed": {
+      "message": "Impossibile premere il pulsante sul telecomando: {error}"
+    },
+    "invalid_key": {
+      "message": "Il telecomando ha rifiutato la chiave di cifratura. Riconfigura l'integrazione con un PIN o una chiave AES valida."
+    }
+  }
+}
