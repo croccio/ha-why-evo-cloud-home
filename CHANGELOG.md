@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.1 - 2027-01-02
+
+- Removed background and periodic reconnection: like Android Auto, if the BLE link drops the integration does not reconnect by itself and opens a new connection only on the next button press.
+- Removed the periodic coordinator polling (previous 5 minute refresh), so the integration only connects at startup and on demand.
+
 ## 0.3.0 - 2027-01-02
 
 - Mirrored the official Android app's BLE connection parameters: direct LE connection, up to 3 attempts (8 s first attempt, 15 s following attempts, 2 s pause between attempts), indications on `E2`, write-with-response on `E1`.

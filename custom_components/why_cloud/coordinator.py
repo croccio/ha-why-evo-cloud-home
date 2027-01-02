@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from datetime import timedelta
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
@@ -20,13 +19,6 @@ from .const import DEFAULT_NAME, DOMAIN, MANUFACTURER, MODEL
 
 _LOGGER = logging.getLogger(__name__)
 
-ALWAYS_CONNECTED_INTERVAL = timedelta(seconds=300)
-EPHEMERAL_POLL_INTERVAL = timedelta(hours=6)
-RECONNECT_DELAY = 3
-# Like Android Auto, keep the GATT link open without periodic traffic and
-# only reconnect when it is no longer connected.
-RECONNECT_CHECK_INTERVAL = 10.0
-
 
 def build_device_info(coordinator: "WhyCloudCoordinator") -> DeviceInfo:
     """Build device information for all entities of a remote."""
@@ -40,7 +32,7 @@ def build_device_info(coordinator: "WhyCloudCoordinator") -> DeviceInfo:
 
 
 class WhyCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
-    """Keep the always-on BLE connection alive and poll status."""
+    """Keep the GATT connection open and reconnect on the next press."""
 
     def __init__(
         self,
@@ -55,11 +47,7 @@ class WhyCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             hass,
             _LOGGER,
             name=f"{DOMAIN}_{entry.entry_id}",
-            update_interval=(
-                ALWAYS_CONNECTED_INTERVAL
-                if always_connected
-                else EPHEMERAL_POLL_INTERVAL
-            ),
+            update_interval=None,
         )
         self.entry = entry
         self.address = address
@@ -70,8 +58,6 @@ class WhyCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._session: WhyCloudSession | None = None
         self._shutdown = False
         self._startup_task: asyncio.Task[Any] | None = None
-        self._keepalive_task: asyncio.Task[Any] | None = None
-        self._refresh_scheduled = False
 
     @property
     def connected(self) -> bool:
@@ -87,12 +73,6 @@ class WhyCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._startup_task = self.hass.async_create_task(
             self._async_initial_refresh()
         )
-        if self.always_connected:
-            # Long-running task: must not block Home Assistant startup.
-            self._keepalive_task = self.hass.async_create_background_task(
-                self._async_keepalive_loop(),
-                f"{DOMAIN}_{self.entry.entry_id}_keepalive",
-            )
 
     async def _async_initial_refresh(self) -> None:
         try:
@@ -108,59 +88,10 @@ class WhyCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if self._startup_task is not None:
             self._startup_task.cancel()
             self._startup_task = None
-        task = self._keepalive_task
-        self._keepalive_task = None
-        if task is not None:
-            task.cancel()
-            try:
-                await task
-            except asyncio.CancelledError:
-                pass
-            except Exception:  # noqa: BLE001
-                _LOGGER.debug(
-                    "Error stopping keepalive for %s",
-                    self.address,
-                    exc_info=True,
-                )
         async with self._lock:
             await self._drop_session()
         if hasattr(super(), "async_shutdown"):
             await super().async_shutdown()
-
-    async def _async_keepalive_loop(self) -> None:
-        """Keep the GATT link open like Android Auto and reconnect if needed."""
-        while not self._shutdown:
-            try:
-                await asyncio.sleep(RECONNECT_CHECK_INTERVAL)
-            except asyncio.CancelledError:
-                raise
-            if self._shutdown:
-                return
-
-            async with self._lock:
-                if self._shutdown:
-                    return
-                session = self._session
-                if session is not None and session.is_connected():
-                    continue
-                info: dict[str, Any] | None = None
-                try:
-                    session = await self._ensure_connected()
-                    info = await session.read_system_info(self.key)
-                except asyncio.CancelledError:
-                    raise
-                except Exception as err:  # noqa: BLE001 - BLE / protocol errors
-                    _LOGGER.debug(
-                        "Reconnection to %s failed: %s", self.address, err
-                    )
-                    await self._drop_session()
-                    self.async_update_listeners()
-                    continue
-
-            if info is not None:
-                self.async_set_updated_data(info)
-            else:
-                self.async_update_listeners()
 
     async def _drop_session(self) -> None:
         session = self._session
@@ -169,23 +100,10 @@ class WhyCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             await session.disconnect()
 
     def _handle_disconnect(self) -> None:
+        """Mark the link as down; reconnect only on the next command."""
         if self._shutdown:
             return
         self.async_update_listeners()
-        if not self.always_connected:
-            return
-        self.hass.async_create_task(self._async_delayed_reconnect())
-
-    async def _async_delayed_reconnect(self) -> None:
-        if self._refresh_scheduled or self._shutdown:
-            return
-        self._refresh_scheduled = True
-        try:
-            await asyncio.sleep(RECONNECT_DELAY)
-            if not self._shutdown:
-                await self.async_request_refresh()
-        finally:
-            self._refresh_scheduled = False
 
     async def _ensure_connected(self) -> WhyCloudSession:
         """Return the persistent session, opening it if needed."""

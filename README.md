@@ -24,9 +24,9 @@ to the remote through its own Bluetooth stack.
   the remote (indices 0–3).
 - **Always-on BLE connection**: the integration keeps the GATT link open, like Android
   Auto, using a direct LE connection with indications on `E2` and no periodic traffic.
-  If the link drops, it reconnects automatically.
+  If the link drops, it reconnects on the next button press.
 - **Status and diagnostics**: firmware version and a connected binary sensor. Firmware
-  and status are refreshed on connect, periodically and on every press.
+  and status are refreshed on connect and on every press.
 - **Authentication** with the remote's **8-digit PIN** (the AES key is read from the remote
   automatically) or with a **manually entered AES key** (32 hex characters).
 - **Native Home Assistant entity management**: rename the buttons and show/hide them from
@@ -131,10 +131,10 @@ The integration mirrors the Android app connection parameters:
 - the ATT MTU is negotiated by the Bluetooth stack (Android requests 247; all frames used
   by this integration fit in the default 20-byte ATT payload).
 
-If the link drops (for example out of range or because the phone app took over), it
-reconnects automatically after 3 seconds and retries every 10 seconds until the remote
-answers. This makes button presses immediate and keeps the `Connected` status live, but
-it has trade-offs:
+If the link drops (for example out of range, idle timeout or because the phone app took
+over), the integration does **not** reconnect in the background: like Android Auto, it
+opens a new connection on the next button press. This makes button presses immediate
+while the link is up and avoids useless reconnects, but it has trade-offs:
 
 - it drains the remote battery faster;
 - the official phone app cannot connect while Home Assistant holds the link;
@@ -147,8 +147,8 @@ it has trade-offs:
 - Battery percentage and voltage are not exposed: the official app parses a battery
   field in the system info response but never displays it, and current Why Cloud
   firmware returns 0 for that field.
-- The connection is kept open for the whole time Home Assistant runs: a button press from
-  Home Assistant fails only if the remote is out of range or connected to the phone.
+- After an unexpected disconnection the status shows not connected until the next press
+  (or Home Assistant restart) reopens the link.
 
 ## Troubleshooting
 
