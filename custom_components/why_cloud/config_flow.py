@@ -12,14 +12,13 @@ from homeassistant.components.bluetooth import (
     async_ble_device_from_address,
     async_discovered_service_info,
 )
-from homeassistant.config_entries import ConfigEntry, ConfigFlow, OptionsFlow
+from homeassistant.config_entries import ConfigFlow
 
 if TYPE_CHECKING:
     from homeassistant.components.bluetooth import BluetoothServiceInfoBleak
 
 ConfigFlowResult = dict[str, Any]
 from homeassistant.helpers.selector import (
-    BooleanSelector,
     SelectSelector,
     SelectSelectorConfig,
     SelectSelectorMode,
@@ -41,7 +40,6 @@ from .const import (
     AUTH_METHOD_KEY,
     AUTH_METHOD_PIN,
     CONF_ADDRESS,
-    CONF_ALWAYS_CONNECTED,
     CONF_AUTH_METHOD,
     CONF_KEY,
     CONF_PIN,
@@ -91,7 +89,6 @@ class WhyCloudConfigFlow(ConfigFlow, domain=DOMAIN):
         self._address: str | None = None
         self._device_name: str = DEFAULT_NAME
         self._discovered: dict[str, str] = {}
-        self._key: bytes | None = None
 
     async def async_step_bluetooth(
         self, discovery_info: BluetoothServiceInfoBleak
@@ -263,8 +260,7 @@ class WhyCloudConfigFlow(ConfigFlow, domain=DOMAIN):
                     _LOGGER.exception("Unexpected error during PIN setup")
                     errors["base"] = "unknown"
                 else:
-                    self._key = key
-                    return await self.async_step_always_connected()
+                    return self._async_create_entry(key)
 
         schema = vol.Schema(
             {
@@ -314,8 +310,7 @@ class WhyCloudConfigFlow(ConfigFlow, domain=DOMAIN):
                     _LOGGER.exception("Unexpected error during key validation")
                     errors["base"] = "unknown"
                 else:
-                    self._key = key
-                    return await self.async_step_always_connected()
+                    return self._async_create_entry(key)
 
         schema = vol.Schema(
             {
@@ -331,67 +326,11 @@ class WhyCloudConfigFlow(ConfigFlow, domain=DOMAIN):
             description_placeholders={"address": self._address or ""},
         )
 
-    async def async_step_always_connected(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
-        """Choose whether to keep the BLE connection always open."""
-        if user_input is not None:
-            return self.async_create_entry(
-                title=self._device_name or DEFAULT_NAME,
-                data={
-                    CONF_ADDRESS: self._address or "",
-                    CONF_KEY: (self._key or b"").hex(),
-                },
-                options={
-                    CONF_ALWAYS_CONNECTED: bool(
-                        user_input.get(CONF_ALWAYS_CONNECTED, False)
-                    )
-                },
-            )
-
-        schema = vol.Schema(
-            {
-                vol.Optional(
-                    CONF_ALWAYS_CONNECTED, default=False
-                ): BooleanSelector()
-            }
+    def _async_create_entry(self, key: bytes) -> ConfigFlowResult:
+        return self.async_create_entry(
+            title=self._device_name or DEFAULT_NAME,
+            data={
+                CONF_ADDRESS: self._address or "",
+                CONF_KEY: key.hex(),
+            },
         )
-        return self.async_show_form(
-            step_id="always_connected", data_schema=schema
-        )
-
-    @staticmethod
-    def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
-        return WhyCloudOptionsFlow(config_entry)
-
-
-class WhyCloudOptionsFlow(OptionsFlow):
-    """Options flow for Why Cloud Home."""
-
-    def __init__(self, config_entry: ConfigEntry) -> None:
-        self._entry = config_entry
-
-    async def async_step_init(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
-        if user_input is not None:
-            return self.async_create_entry(
-                title="",
-                data={
-                    CONF_ALWAYS_CONNECTED: bool(
-                        user_input.get(CONF_ALWAYS_CONNECTED, False)
-                    )
-                },
-            )
-
-        current = bool(
-            self._entry.options.get(CONF_ALWAYS_CONNECTED, False)
-        )
-        schema = vol.Schema(
-            {
-                vol.Optional(
-                    CONF_ALWAYS_CONNECTED, default=current
-                ): BooleanSelector()
-            }
-        )
-        return self.async_show_form(step_id="init", data_schema=schema)

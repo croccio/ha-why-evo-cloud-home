@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.9 - 2027-01-02
+
+- The always-on connection is now the only mode: removed the on/off choice during setup and the integration options flow.
+
 ## 0.2.8 - 2027-01-02
 
 - Fixed the always-on connection dropping every ~20 seconds: the integration now sends a lightweight encrypted ping every 10 seconds to keep the remote awake.

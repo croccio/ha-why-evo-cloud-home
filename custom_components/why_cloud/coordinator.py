@@ -40,7 +40,7 @@ def build_device_info(coordinator: "WhyCloudCoordinator") -> DeviceInfo:
 
 
 class WhyCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
-    """Keep the optional always-on connection and poll battery/status."""
+    """Keep the always-on BLE connection alive and poll status."""
 
     def __init__(
         self,
