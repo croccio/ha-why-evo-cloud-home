@@ -2,9 +2,10 @@
 
 ## 0.2.7 - 2027-01-02
 
-- Restored reliable BLE connections during setup and reconnection: each attempt now gets 15 seconds (40 seconds total), retries wait up to 5 seconds for a fresh advertisement instead of reusing a possibly stale cached device, and failed attempts no longer fail early after 8 seconds.
-- Restored the persistent connection behavior from the earlier keep-connected implementation: removed the 10 second keepalive ping, refresh system info every 5 minutes and reconnect after 3 seconds on disconnection or as soon as the remote advertises again.
-- Fixed disconnection handling and status updates: a disconnect callback always marks the remote as unreachable immediately, resets the refresh timer and wakes the connection loop; events arriving during an operation are no longer lost.
+- Restored the optional **always-on connection** flag from 0.2.0, selectable during setup and in the integration options; when disabled, connections are opened on demand.
+- Restored the 0.2.0 Bluetooth connection handling: persistent session managed by the coordinator, 20 second connection timeout, up to 2 attempts, 3 second reconnect delay and system info refresh every 5 minutes for always-on connections (6 hour poll otherwise).
+- Removed the 10 second keepalive ping and the dedicated background connection loop; restored the `Connected` binary sensor based on the actual BLE link.
+- Kept the 0.2.6 discovery filter (manufacturer company ID `0x3F1C`), the system info request id `0x14` and the removal of the misleading battery sensors.
 
 ## 0.2.6 - 2027-01-02
 

@@ -22,12 +22,13 @@ to the remote through its own Bluetooth stack.
 
 - **Four `button` entities** (`Button 1` … `Button 4`), one for each action configured on
   the remote (indices 0–3).
-- **Persistent BLE connection** (like the official app while Android Auto is active):
-  the integration keeps the GATT link open and refreshes system information every 5
-  minutes, without extra keepalive pings. If the link drops, it reconnects automatically
-  when the remote advertises again.
-- **Status and diagnostics**: firmware version and a reachable binary sensor. Firmware
-  and status are refreshed on connect, periodically and on every press.
+- **On-demand or always-on BLE connection**: by default each press opens a short-lived
+  connection, sends the encrypted command, waits for the acknowledgement and disconnects.
+  An optional **always-on connection** keeps the BLE link open for faster presses and
+  live status; it can be enabled during setup or later in the integration options.
+- **Status and diagnostics**: firmware version and a connected binary sensor. Firmware
+  is refreshed on every press / poll; with the always-on connection it is polled
+  periodically over the existing link.
 - **Authentication** with the remote's **8-digit PIN** (the AES key is read from the remote
   automatically) or with a **manually entered AES key** (32 hex characters).
 - **Native Home Assistant entity management**: rename the buttons and show/hide them from
@@ -39,9 +40,8 @@ to the remote through its own Bluetooth stack.
 
 - Home Assistant **2024.12** or newer with the **Bluetooth** integration enabled and a
   Bluetooth adapter (or an ESPHome Bluetooth proxy) in range of the remote.
-- The remote must be **awake** while configuring or when the integration has to establish
-  a new connection: if it does not answer, press one of its physical buttons to wake it.
-  Once connected, the keepalive keeps it awake.
+- The remote must be **awake** while configuring or pressing: if it does not answer, press
+  one of its physical buttons to wake it.
 - The phone running the official app must **not** be connected to the remote at the same
   time (BLE allows a single connection).
 
@@ -75,7 +75,8 @@ then restart Home Assistant.
    - **8-digit PIN of the remote**: the integration asks the remote for its AES key and
      verifies it with an encrypted ping.
    - **AES key**: enter the 32 hexadecimal characters of the remote key.
-4. Finish: four button entities are created.
+4. Choose whether to enable the **always-on connection** (off by default), then finish:
+   four button entities are created.
 
 To get the remote to show up while configuring, press a physical button on it so it
 starts advertising.
@@ -96,7 +97,7 @@ Sensors and status entities:
 | Entity | Description |
 | --- | --- |
 | `Firmware version` / `Versione firmware` | Remote firmware version, diagnostic |
-| `Reachable` / `Raggiungibile` | Whether the remote is currently connected |
+| `Connected` / `Connesso` | Whether a BLE connection is currently open |
 
 - **Rename**: Entity settings → rename (the integration does not force names from the
   app).
@@ -120,6 +121,19 @@ The protocol was reconstructed by decompiling the official **Why Cloud 2.4.0** A
 - PIN key retrieval: raw command `0x90 0x02` followed by the 8-digit PIN encoded as a
   32-bit little-endian integer; the remote answers with its 16-byte AES key.
 
+## Always-on connection
+
+The always-on option keeps the BLE connection open and reconnects automatically after 3
+seconds if it drops. This makes button presses immediate and keeps the `Connected` status
+live, but it has trade-offs:
+
+- it drains the remote battery faster;
+- the official phone app cannot connect while Home Assistant holds the link;
+- it occupies one BLE connection slot on the Bluetooth adapter/proxy.
+
+With always-on disabled, the integration connects only for a button press or for the
+periodic firmware/system-info poll (every 6 hours), then disconnects immediately.
+
 ## Limitations
 
 - Programming, copying and editing remotes is **not** supported: keep using the official
@@ -127,12 +141,8 @@ The protocol was reconstructed by decompiling the official **Why Cloud 2.4.0** A
 - Battery percentage and voltage are not exposed: the official app parses a battery
   field in the system info response but never displays it, and current Why Cloud
   firmware returns 0 for that field.
-- The integration keeps the BLE connection open like the official app, refreshing system
-  information every 5 minutes; this consumes a little more remote battery than an
-  on-demand connection. If the remote goes out of range, the phone connects to it, or
-  the link drops, the integration waits for the remote to advertise again and reconnects
-  with up to 2 attempts (15 second timeout per attempt, waiting up to 5 seconds for a
-  fresh advertisement).
+- With the always-on connection disabled, each press needs a BLE connection, so it takes
+  a moment and fails if the remote is asleep, out of range or connected to the phone.
 
 ## Troubleshooting
 
