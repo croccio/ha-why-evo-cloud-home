@@ -20,8 +20,8 @@ from .const import DEFAULT_NAME, DOMAIN, MANUFACTURER, MODEL
 _LOGGER = logging.getLogger(__name__)
 
 # Keep the BLE link alive by sending an encrypted ping before the remote's
-# idle timeout (~20 s).
-KEEPALIVE_INTERVAL = 10.0
+# idle timeout (~20 s). 18 s leaves only a small margin.
+KEEPALIVE_INTERVAL = 18.0
 
 
 def build_device_info(coordinator: "WhyCloudCoordinator") -> DeviceInfo:
@@ -117,7 +117,7 @@ class WhyCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             await super().async_shutdown()
 
     async def _async_keepalive_loop(self) -> None:
-        """Ping the remote every 10 s and reconnect when the link is down."""
+        """Ping the remote every 18 s and reconnect when the link is down."""
         while not self._shutdown:
             try:
                 await asyncio.sleep(KEEPALIVE_INTERVAL)

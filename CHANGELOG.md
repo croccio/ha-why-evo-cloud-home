@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.3 - 2027-01-02
+
+- Changed the keepalive ping interval from 10 to 18 seconds to reduce traffic while staying below the remote's ~20 second idle timeout.
+
 ## 0.3.2 - 2027-01-02
 
 - Reactivated the 10 second encrypted ping and the background keepalive loop: the link is pinged every 10 seconds to keep the remote awake and reconnects automatically if it drops.
