@@ -13,8 +13,12 @@ if TYPE_CHECKING:
     from bleak import BleakClient
 
 from .const import (
-    CONNECT_TIMEOUT,
+    CONNECT_ATTEMPT_TIMEOUT,
+    CONNECT_ATTEMPTS,
+    CONNECT_FIRST_ATTEMPT_TIMEOUT,
+    CONNECT_RETRY_DELAY,
     NOTIFY_CHAR_UUID,
+    REQUESTED_MTU,
     RESPONSE_TIMEOUT,
     WRITE_CHAR_UUID,
 )
@@ -76,7 +80,12 @@ class WhyCloudSession:
         return self._client is not None and self._client.is_connected
 
     async def connect(self) -> None:
-        """Open the GATT connection and subscribe to indications."""
+        """Open the GATT connection and subscribe to indications.
+
+        Mirrors the official app: direct LE connection (no auto-connect),
+        first attempt 8 s then up to two 15 s attempts with a 2 s pause,
+        and the indication descriptor enabled on E2.
+        """
         from bleak_retry_connector import (
             BleakClientWithServiceCache,
             establish_connection,
@@ -88,32 +97,75 @@ class WhyCloudSession:
         if self.is_connected():
             return
 
-        ble_device = async_ble_device_from_address(
-            self._hass, self._address, connectable=True
-        )
-        if ble_device is None:
-            raise DeviceNotFoundError(
-                f"Device {self._address} not found in Bluetooth cache"
-            )
-
-        def _on_disconnect(_client: object) -> None:
+        def _on_disconnect(disconnected_client: object) -> None:
+            if self._client is not disconnected_client:
+                return
             _LOGGER.debug("Disconnected from %s", self._address)
             if self._disconnected_callback is not None:
                 self._disconnected_callback()
 
-        try:
-            client = await asyncio.wait_for(
-                establish_connection(
-                    BleakClientWithServiceCache,
-                    ble_device,
-                    self._name or self._address,
-                    disconnected_callback=_on_disconnect,
-                    max_attempts=2,
-                ),
-                timeout=CONNECT_TIMEOUT,
+        last_error: Exception | None = None
+        client = None
+        for attempt in range(CONNECT_ATTEMPTS):
+            if attempt > 0:
+                await asyncio.sleep(CONNECT_RETRY_DELAY)
+
+            ble_device = async_ble_device_from_address(
+                self._hass, self._address, connectable=True
             )
-        except Exception as err:  # noqa: BLE001 - bleak / retry errors
-            raise CannotConnectError(f"Connection failed: {err}") from err
+            if ble_device is None:
+                last_error = DeviceNotFoundError(
+                    f"Device {self._address} not found in Bluetooth cache"
+                )
+                _LOGGER.debug(
+                    "Connection attempt %s/%s to %s: device not in cache",
+                    attempt + 1,
+                    CONNECT_ATTEMPTS,
+                    self._address,
+                )
+                continue
+
+            timeout = (
+                CONNECT_FIRST_ATTEMPT_TIMEOUT
+                if attempt == 0
+                else CONNECT_ATTEMPT_TIMEOUT
+            )
+            try:
+                client = await asyncio.wait_for(
+                    establish_connection(
+                        BleakClientWithServiceCache,
+                        ble_device,
+                        self._name or self._address,
+                        disconnected_callback=_on_disconnect,
+                        max_attempts=1,
+                    ),
+                    timeout=timeout,
+                )
+            except Exception as err:  # noqa: BLE001 - bleak / retry errors
+                last_error = err
+                _LOGGER.debug(
+                    "Connection attempt %s/%s to %s failed: %s",
+                    attempt + 1,
+                    CONNECT_ATTEMPTS,
+                    self._address,
+                    err,
+                )
+                continue
+
+            _LOGGER.debug(
+                "Connected to %s on attempt %s/%s",
+                self._address,
+                attempt + 1,
+                CONNECT_ATTEMPTS,
+            )
+            break
+
+        if client is None:
+            if isinstance(last_error, DeviceNotFoundError):
+                raise last_error
+            raise CannotConnectError(
+                f"Connection failed: {last_error}"
+            ) from last_error
 
         self._client = client
         self._assembler = FrameAssembler()
@@ -126,6 +178,18 @@ class WhyCloudSession:
             raise CannotConnectError(
                 f"Unable to enable notifications: {err}"
             ) from err
+
+        # Best-effort diagnostic; BlueZ negotiates the ATT MTU automatically,
+        # while Android requests REQUESTED_MTU (247).  All frames used by this
+        # integration fit in the default 20-byte ATT payload.
+        mtu = getattr(getattr(client, "_backend", None), "_mtu_size", None)
+        if mtu is not None:
+            _LOGGER.debug(
+                "Negotiated MTU with %s: %s (Android requests %s)",
+                self._address,
+                mtu,
+                REQUESTED_MTU,
+            )
 
     async def disconnect(self) -> None:
         """Close the GATT connection."""

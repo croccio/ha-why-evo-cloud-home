@@ -23,9 +23,9 @@ _LOGGER = logging.getLogger(__name__)
 ALWAYS_CONNECTED_INTERVAL = timedelta(seconds=300)
 EPHEMERAL_POLL_INTERVAL = timedelta(hours=6)
 RECONNECT_DELAY = 3
-# The remote drops an idle connection after about 20 seconds, so ping it
-# before that timeout while the always-on connection is enabled.
-KEEPALIVE_INTERVAL = 10.0
+# Like Android Auto, keep the GATT link open without periodic traffic and
+# only reconnect when it is no longer connected.
+RECONNECT_CHECK_INTERVAL = 10.0
 
 
 def build_device_info(coordinator: "WhyCloudCoordinator") -> DeviceInfo:
@@ -128,42 +128,38 @@ class WhyCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             await super().async_shutdown()
 
     async def _async_keepalive_loop(self) -> None:
-        """Keep the always-on link alive and reconnect it when needed."""
+        """Keep the GATT link open like Android Auto and reconnect if needed."""
         while not self._shutdown:
             try:
-                await asyncio.sleep(KEEPALIVE_INTERVAL)
+                await asyncio.sleep(RECONNECT_CHECK_INTERVAL)
             except asyncio.CancelledError:
                 raise
             if self._shutdown:
                 return
 
-            was_connected = self.connected
-            info: dict[str, Any] | None = None
-            try:
-                async with self._lock:
-                    if self._shutdown:
-                        return
-                    session = self._session
-                    opened = session is None or not session.is_connected()
-                    if opened:
-                        session = await self._ensure_connected()
-                        info = await session.read_system_info(self.key)
-                    else:
-                        await session.ping(self.key)
-            except asyncio.CancelledError:
-                raise
-            except Exception as err:  # noqa: BLE001 - BLE / protocol errors
-                _LOGGER.debug(
-                    "Keepalive to %s failed: %s", self.address, err
-                )
-                async with self._lock:
+            async with self._lock:
+                if self._shutdown:
+                    return
+                session = self._session
+                if session is not None and session.is_connected():
+                    continue
+                info: dict[str, Any] | None = None
+                try:
+                    session = await self._ensure_connected()
+                    info = await session.read_system_info(self.key)
+                except asyncio.CancelledError:
+                    raise
+                except Exception as err:  # noqa: BLE001 - BLE / protocol errors
+                    _LOGGER.debug(
+                        "Reconnection to %s failed: %s", self.address, err
+                    )
                     await self._drop_session()
-                self.async_update_listeners()
-                continue
+                    self.async_update_listeners()
+                    continue
 
             if info is not None:
                 self.async_set_updated_data(info)
-            elif not was_connected:
+            else:
                 self.async_update_listeners()
 
     async def _drop_session(self) -> None:

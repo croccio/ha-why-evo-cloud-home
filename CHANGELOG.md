@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0 - 2027-01-02
+
+- Mirrored the official Android app's BLE connection parameters: direct LE connection, up to 3 attempts (8 s first attempt, 15 s following attempts, 2 s pause between attempts), indications on `E2`, write-with-response on `E1`.
+- Removed the periodic ping traffic: the GATT link is left open and reused like Android Auto; if it drops, the integration reconnects after 3 seconds and retries every 10 seconds.
+- Documented that BlueZ/bleak negotiates the ATT MTU automatically (Android requests 247; all integration frames fit within the minimum ATT payload).
+
 ## 0.2.9 - 2027-01-02
 
 - The always-on connection is now the only mode: removed the on/off choice during setup and the integration options flow.

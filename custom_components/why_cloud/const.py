@@ -21,5 +21,13 @@ SERVICE_UUID = "D973F2E0-B19E-11E2-9E96-0800200C9A66"
 WRITE_CHAR_UUID = "D973F2E1-B19E-11E2-9E96-0800200C9A66"
 NOTIFY_CHAR_UUID = "D973F2E2-B19E-11E2-9E96-0800200C9A66"
 
-CONNECT_TIMEOUT = 20.0
+# Parameters matching the official Android app's BLE connection:
+# direct LE connection, up to 3 attempts, 8 s for the first attempt and
+# 15 s for the following ones, 2 s between attempts.
+CONNECT_ATTEMPTS = 3
+CONNECT_FIRST_ATTEMPT_TIMEOUT = 8.0
+CONNECT_ATTEMPT_TIMEOUT = 15.0
+CONNECT_RETRY_DELAY = 2.0
+# The Android app negotiates an ATT MTU of 247 bytes.
+REQUESTED_MTU = 247
 RESPONSE_TIMEOUT = 10.0

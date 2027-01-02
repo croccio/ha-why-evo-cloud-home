@@ -22,9 +22,9 @@ to the remote through its own Bluetooth stack.
 
 - **Four `button` entities** (`Button 1` … `Button 4`), one for each action configured on
   the remote (indices 0–3).
-- **Always-on BLE connection**: the integration keeps the GATT link open and sends a
-  lightweight encrypted ping every 10 seconds so the remote stays awake (it drops an idle
-  link after about 20 seconds). If the link drops, it reconnects automatically.
+- **Always-on BLE connection**: the integration keeps the GATT link open, like Android
+  Auto, using a direct LE connection with indications on `E2` and no periodic traffic.
+  If the link drops, it reconnects automatically.
 - **Status and diagnostics**: firmware version and a connected binary sensor. Firmware
   and status are refreshed on connect, periodically and on every press.
 - **Authentication** with the remote's **8-digit PIN** (the AES key is read from the remote
@@ -39,7 +39,7 @@ to the remote through its own Bluetooth stack.
 - Home Assistant **2024.12** or newer with the **Bluetooth** integration enabled and a
   Bluetooth adapter (or an ESPHome Bluetooth proxy) in range of the remote.
 - The remote must be **awake** while configuring: if it does not answer, press one of its
-  physical buttons to wake it. Once connected, the periodic ping keeps it awake.
+  physical buttons to wake it.
 - The phone running the official app must **not** be connected to the remote at the same
   time (BLE allows a single connection).
 
@@ -120,11 +120,21 @@ The protocol was reconstructed by decompiling the official **Why Cloud 2.4.0** A
 
 ## Connection management
 
-The integration keeps the BLE connection open and pings the remote every 10 seconds so it
-does not drop the idle link after about 20 seconds. If the link still drops (for example
-out of range or because the phone app took over), it reconnects automatically, retrying
-periodically until the remote answers. This makes button presses immediate and keeps the
-`Connected` status live, but it has trade-offs:
+The integration mirrors the Android app connection parameters:
+
+- direct LE connection (no auto-connect);
+- up to 3 connection attempts: 8 s timeout for the first attempt, 15 s for the following
+  ones, with a 2 s pause between attempts;
+- indication descriptor enabled on `E2` and write-with-response on `E1`;
+- the GATT link is left open and reused for every press, without periodic keepalive
+  traffic (the Android Auto code path never disconnects it either);
+- the ATT MTU is negotiated by the Bluetooth stack (Android requests 247; all frames used
+  by this integration fit in the default 20-byte ATT payload).
+
+If the link drops (for example out of range or because the phone app took over), it
+reconnects automatically after 3 seconds and retries every 10 seconds until the remote
+answers. This makes button presses immediate and keeps the `Connected` status live, but
+it has trade-offs:
 
 - it drains the remote battery faster;
 - the official phone app cannot connect while Home Assistant holds the link;
