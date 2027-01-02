@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.2 - 2027-01-02
+
+- Reactivated the 10 second encrypted ping and the background keepalive loop: the link is pinged every 10 seconds to keep the remote awake and reconnects automatically if it drops.
+
 ## 0.3.1 - 2027-01-02
 
 - Removed background and periodic reconnection: like Android Auto, if the BLE link drops the integration does not reconnect by itself and opens a new connection only on the next button press.

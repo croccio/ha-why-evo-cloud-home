@@ -19,6 +19,10 @@ from .const import DEFAULT_NAME, DOMAIN, MANUFACTURER, MODEL
 
 _LOGGER = logging.getLogger(__name__)
 
+# Keep the BLE link alive by sending an encrypted ping before the remote's
+# idle timeout (~20 s).
+KEEPALIVE_INTERVAL = 10.0
+
 
 def build_device_info(coordinator: "WhyCloudCoordinator") -> DeviceInfo:
     """Build device information for all entities of a remote."""
@@ -58,6 +62,7 @@ class WhyCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._session: WhyCloudSession | None = None
         self._shutdown = False
         self._startup_task: asyncio.Task[Any] | None = None
+        self._keepalive_task: asyncio.Task[Any] | None = None
 
     @property
     def connected(self) -> bool:
@@ -72,6 +77,10 @@ class WhyCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Kick off the initial refresh without blocking setup."""
         self._startup_task = self.hass.async_create_task(
             self._async_initial_refresh()
+        )
+        self._keepalive_task = self.hass.async_create_background_task(
+            self._async_keepalive_loop(),
+            f"{DOMAIN}_{self.entry.entry_id}_keepalive",
         )
 
     async def _async_initial_refresh(self) -> None:
@@ -88,10 +97,59 @@ class WhyCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if self._startup_task is not None:
             self._startup_task.cancel()
             self._startup_task = None
+        task = self._keepalive_task
+        self._keepalive_task = None
+        if task is not None:
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
+            except Exception:  # noqa: BLE001
+                _LOGGER.debug(
+                    "Error stopping keepalive for %s",
+                    self.address,
+                    exc_info=True,
+                )
         async with self._lock:
             await self._drop_session()
         if hasattr(super(), "async_shutdown"):
             await super().async_shutdown()
+
+    async def _async_keepalive_loop(self) -> None:
+        """Ping the remote every 10 s and reconnect when the link is down."""
+        while not self._shutdown:
+            try:
+                await asyncio.sleep(KEEPALIVE_INTERVAL)
+            except asyncio.CancelledError:
+                raise
+            if self._shutdown:
+                return
+
+            info: dict[str, Any] | None = None
+            try:
+                async with self._lock:
+                    if self._shutdown:
+                        return
+                    session = self._session
+                    if session is not None and session.is_connected():
+                        await session.ping(self.key)
+                    else:
+                        session = await self._ensure_connected()
+                        info = await session.read_system_info(self.key)
+            except asyncio.CancelledError:
+                raise
+            except Exception as err:  # noqa: BLE001 - BLE / protocol errors
+                _LOGGER.debug("Keepalive to %s failed: %s", self.address, err)
+                async with self._lock:
+                    await self._drop_session()
+                self.async_update_listeners()
+                continue
+
+            if info is not None:
+                self.async_set_updated_data(info)
+            else:
+                self.async_update_listeners()
 
     async def _drop_session(self) -> None:
         session = self._session

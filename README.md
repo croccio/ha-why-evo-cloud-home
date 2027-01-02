@@ -22,9 +22,9 @@ to the remote through its own Bluetooth stack.
 
 - **Four `button` entities** (`Button 1` … `Button 4`), one for each action configured on
   the remote (indices 0–3).
-- **Always-on BLE connection**: the integration keeps the GATT link open, like Android
-  Auto, using a direct LE connection with indications on `E2` and no periodic traffic.
-  If the link drops, it reconnects on the next button press.
+- **Always-on BLE connection**: the integration keeps the GATT link open with the same
+  direct LE connection and indications on `E2` as Android Auto, and sends a lightweight
+  encrypted ping every 10 seconds so the remote stays awake.
 - **Status and diagnostics**: firmware version and a connected binary sensor. Firmware
   and status are refreshed on connect and on every press.
 - **Authentication** with the remote's **8-digit PIN** (the AES key is read from the remote
@@ -126,15 +126,15 @@ The integration mirrors the Android app connection parameters:
 - up to 3 connection attempts: 8 s timeout for the first attempt, 15 s for the following
   ones, with a 2 s pause between attempts;
 - indication descriptor enabled on `E2` and write-with-response on `E1`;
-- the GATT link is left open and reused for every press, without periodic keepalive
-  traffic (the Android Auto code path never disconnects it either);
+- the GATT link is left open and reused for every press;
+- a lightweight encrypted ping is sent every 10 seconds to prevent the remote's idle
+  timeout of about 20 seconds;
 - the ATT MTU is negotiated by the Bluetooth stack (Android requests 247; all frames used
   by this integration fit in the default 20-byte ATT payload).
 
-If the link drops (for example out of range, idle timeout or because the phone app took
-over), the integration does **not** reconnect in the background: like Android Auto, it
-opens a new connection on the next button press. This makes button presses immediate
-while the link is up and avoids useless reconnects, but it has trade-offs:
+If the link drops (for example out of range or because the phone app took over), a
+background loop reconnects automatically. This makes button presses immediate and keeps
+the `Connected` status live, but it has trade-offs:
 
 - it drains the remote battery faster;
 - the official phone app cannot connect while Home Assistant holds the link;
@@ -147,8 +147,8 @@ while the link is up and avoids useless reconnects, but it has trade-offs:
 - Battery percentage and voltage are not exposed: the official app parses a battery
   field in the system info response but never displays it, and current Why Cloud
   firmware returns 0 for that field.
-- After an unexpected disconnection the status shows not connected until the next press
-  (or Home Assistant restart) reopens the link.
+- Keeping the connection open with a 10 second ping consumes more remote battery than
+  letting it sleep and reconnecting only on demand.
 
 ## Troubleshooting
 
