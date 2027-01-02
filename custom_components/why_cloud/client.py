@@ -229,6 +229,10 @@ class WhyCloudSession:
         """Press action 0..3 on the remote."""
         await self.request_encrypted(key, bytes([CMD_PRESS_ACTION, action]))
 
+    async def ping(self, key: bytes) -> None:
+        """Send a lightweight encrypted ping to keep the link alive."""
+        await self.request_encrypted(key, bytes([CMD_PING]))
+
     async def read_system_info(self, key: bytes) -> dict[str, object]:
         """Read battery, firmware, serial and other system information."""
         payload = encode_system_info(key)

@@ -25,7 +25,8 @@ to the remote through its own Bluetooth stack.
 - **On-demand or always-on BLE connection**: by default each press opens a short-lived
   connection, sends the encrypted command, waits for the acknowledgement and disconnects.
   An optional **always-on connection** keeps the BLE link open for faster presses and
-  live status; it can be enabled during setup or later in the integration options.
+  live status, sending a lightweight ping every 10 seconds so the remote stays awake; it
+  can be enabled during setup or later in the integration options.
 - **Status and diagnostics**: firmware version and a connected binary sensor. Firmware
   is refreshed on every press / poll; with the always-on connection it is polled
   periodically over the existing link.
@@ -41,7 +42,8 @@ to the remote through its own Bluetooth stack.
 - Home Assistant **2024.12** or newer with the **Bluetooth** integration enabled and a
   Bluetooth adapter (or an ESPHome Bluetooth proxy) in range of the remote.
 - The remote must be **awake** while configuring or pressing: if it does not answer, press
-  one of its physical buttons to wake it.
+  one of its physical buttons to wake it. With the always-on connection enabled, the
+  periodic ping keeps it awake.
 - The phone running the official app must **not** be connected to the remote at the same
   time (BLE allows a single connection).
 
@@ -123,9 +125,11 @@ The protocol was reconstructed by decompiling the official **Why Cloud 2.4.0** A
 
 ## Always-on connection
 
-The always-on option keeps the BLE connection open and reconnects automatically after 3
-seconds if it drops. This makes button presses immediate and keeps the `Connected` status
-live, but it has trade-offs:
+The always-on option keeps the BLE connection open and pings the remote every 10 seconds
+so it does not drop the idle link after about 20 seconds. If the link still drops, the
+integration reconnects automatically, retrying periodically until the remote answers.
+This makes button presses immediate and keeps the `Connected` status live, but it has
+trade-offs:
 
 - it drains the remote battery faster;
 - the official phone app cannot connect while Home Assistant holds the link;

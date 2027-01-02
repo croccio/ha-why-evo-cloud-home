@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.8 - 2027-01-02
+
+- Fixed the always-on connection dropping every ~20 seconds: the integration now sends a lightweight encrypted ping every 10 seconds to keep the remote awake.
+- Added a background keepalive task that reconnects automatically when the link is lost, retries periodically until the remote answers and refreshes system info on reconnect, without blocking Home Assistant startup.
+
 ## 0.2.7 - 2027-01-02
 
 - Restored the optional **always-on connection** flag from 0.2.0, selectable during setup and in the integration options; when disabled, connections are opened on demand.
