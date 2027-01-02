@@ -23,9 +23,9 @@ to the remote through its own Bluetooth stack.
 - **Four `button` entities** (`Button 1` … `Button 4`), one for each action configured on
   the remote (indices 0–3).
 - **Persistent BLE connection** (like the official app while Android Auto is active):
-  the integration keeps the GATT link open and sends a lightweight keepalive ping every
-  10 seconds so the remote stays awake and answers immediately. If the link drops, it
-  reconnects automatically when the remote advertises again.
+  the integration keeps the GATT link open and refreshes system information every 5
+  minutes, without extra keepalive pings. If the link drops, it reconnects automatically
+  when the remote advertises again.
 - **Status and diagnostics**: firmware version and a reachable binary sensor. Firmware
   and status are refreshed on connect, periodically and on every press.
 - **Authentication** with the remote's **8-digit PIN** (the AES key is read from the remote
@@ -127,11 +127,12 @@ The protocol was reconstructed by decompiling the official **Why Cloud 2.4.0** A
 - Battery percentage and voltage are not exposed: the official app parses a battery
   field in the system info response but never displays it, and current Why Cloud
   firmware returns 0 for that field.
-- The integration keeps the BLE connection open and pings the remote every 10 seconds so
-  it does not go to sleep; this consumes a little more remote battery than an on-demand
-  connection. If the remote goes out of range, the phone connects to it, or the link
-  drops, the integration waits for the remote to advertise again and reconnects with up
-  to 3 attempts (2 second delay, 8 second timeout per attempt).
+- The integration keeps the BLE connection open like the official app, refreshing system
+  information every 5 minutes; this consumes a little more remote battery than an
+  on-demand connection. If the remote goes out of range, the phone connects to it, or
+  the link drops, the integration waits for the remote to advertise again and reconnects
+  with up to 2 attempts (15 second timeout per attempt, waiting up to 5 seconds for a
+  fresh advertisement).
 
 ## Troubleshooting
 

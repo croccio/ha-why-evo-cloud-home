@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.7 - 2027-01-02
+
+- Restored reliable BLE connections during setup and reconnection: each attempt now gets 15 seconds (40 seconds total), retries wait up to 5 seconds for a fresh advertisement instead of reusing a possibly stale cached device, and failed attempts no longer fail early after 8 seconds.
+- Restored the persistent connection behavior from the earlier keep-connected implementation: removed the 10 second keepalive ping, refresh system info every 5 minutes and reconnect after 3 seconds on disconnection or as soon as the remote advertises again.
+- Fixed disconnection handling and status updates: a disconnect callback always marks the remote as unreachable immediately, resets the refresh timer and wakes the connection loop; events arriving during an operation are no longer lost.
+
 ## 0.2.6 - 2027-01-02
 
 - Fixed device discovery in the initial configuration step: match the remote by its manufacturer company ID 0x3F1C (Home Assistant strips the company ID bytes from the advertisement payload, so the previous prefix check never matched).

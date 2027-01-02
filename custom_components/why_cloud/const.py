@@ -21,11 +21,11 @@ SERVICE_UUID = "D973F2E0-B19E-11E2-9E96-0800200C9A66"
 WRITE_CHAR_UUID = "D973F2E1-B19E-11E2-9E96-0800200C9A66"
 NOTIFY_CHAR_UUID = "D973F2E2-B19E-11E2-9E96-0800200C9A66"
 
-# Connection retry policy, matching the official app's BLE manager:
-# wait for an advertisement, retry up to 3 times with a short delay.
-ADVERTISEMENT_WAIT_TIMEOUT = 3.0
-CONNECT_ATTEMPT_TIMEOUT = 8.0
+# Connection retry policy: give each attempt enough time for the remote to
+# wake up and answer, waiting for a fresh advertisement before retrying.
+ADVERTISEMENT_WAIT_TIMEOUT = 5.0
+CONNECT_ATTEMPT_TIMEOUT = 15.0
 CONNECT_RETRY_DELAY = 2.0
-CONNECT_ATTEMPTS = 3
-CONNECT_TOTAL_TIMEOUT = 20.0
+CONNECT_ATTEMPTS = 2
+CONNECT_TOTAL_TIMEOUT = 40.0
 RESPONSE_TIMEOUT = 10.0

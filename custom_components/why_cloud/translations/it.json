@@ -24,14 +24,14 @@
       },
       "pin": {
         "title": "PIN del telecomando",
-        "description": "Inserisci il PIN di 8 cifre del telecomando {address}. Il telecomando deve essere sveglio e nel raggio Bluetooth.",
+        "description": "Inserisci il PIN di 8 cifre del telecomando {address}. Tieni il telecomando vicino e premi un suo pulsante fisico subito prima di confermare.",
         "data": {
           "pin": "PIN"
         }
       },
       "key": {
         "title": "Chiave di cifratura",
-        "description": "Inserisci la chiave AES di 32 caratteri esadecimali del telecomando {address}.",
+        "description": "Inserisci la chiave AES di 32 caratteri esadecimali del telecomando {address}. Tieni il telecomando vicino e premi un suo pulsante fisico subito prima di confermare.",
         "data": {
           "key": "Chiave AES"
         }

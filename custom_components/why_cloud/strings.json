@@ -24,14 +24,14 @@
       },
       "pin": {
         "title": "Remote PIN",
-        "description": "Enter the 8-digit PIN of remote {address}. The remote must be awake and within Bluetooth range.",
+        "description": "Enter the 8-digit PIN of remote {address}. Keep the remote close and press one of its physical buttons right before submitting.",
         "data": {
           "pin": "PIN"
         }
       },
       "key": {
         "title": "Encryption key",
-        "description": "Enter the 32-character hexadecimal AES key for remote {address}.",
+        "description": "Enter the 32-character hexadecimal AES key for remote {address}. Keep the remote close and press one of its physical buttons right before submitting.",
         "data": {
           "key": "AES key"
         }

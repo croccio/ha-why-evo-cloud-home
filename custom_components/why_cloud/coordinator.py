@@ -28,11 +28,10 @@ from .const import DEFAULT_NAME, DOMAIN, MANUFACTURER, MODEL
 
 _LOGGER = logging.getLogger(__name__)
 
-# The official app keeps the GATT connection open while Android Auto is active,
-# which also keeps the remote awake.  Ping it before the remote idle timeout
-# (~20 s) and reconnect when advertisements are seen again.
-KEEPALIVE_INTERVAL = timedelta(seconds=10)
-RECONNECT_INTERVAL = timedelta(seconds=15)
+# The official app keeps the GATT connection open while Android Auto is active.
+# Do not send extra keepalive pings: refresh system info every 5 minutes and
+# reconnect promptly after a disconnection or when advertisements are seen.
+RECONNECT_INTERVAL = timedelta(seconds=3)
 SYSTEM_INFO_INTERVAL = 300.0  # seconds
 
 
@@ -127,13 +126,10 @@ class WhyCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def _handle_disconnect(self) -> None:
         if self._shutdown:
             return
-        session = self._session
-        if session is not None and session.is_connected():
-            return
         _LOGGER.debug("Disconnected from %s", self.address)
-        if self._reachable:
-            self._reachable = False
-            self.async_update_listeners()
+        self._reachable = False
+        self._last_system_info = None
+        self.async_update_listeners()
         self._reconnect_not_before = 0.0
         self._wake_event.set()
 
@@ -178,9 +174,12 @@ class WhyCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return session
 
     async def _async_connection_loop(self) -> None:
-        """Keep the BLE link open, ping it regularly and reconnect if needed."""
+        """Keep the BLE link open and reconnect if needed."""
         loop = asyncio.get_running_loop()
         while not self._shutdown:
+            # Clear before working, so disconnection events arriving during
+            # the operation are not lost and wake the next wait immediately.
+            self._wake_event.clear()
             info: dict[str, Any] | None = None
             ok = False
             try:
@@ -195,8 +194,6 @@ class WhyCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     ):
                         info = await session.read_system_info(self.key)
                         self._last_system_info = now
-                    else:
-                        await session.ping(self.key)
                     self._reachable = True
                     ok = True
             except asyncio.CancelledError:
@@ -208,6 +205,7 @@ class WhyCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 async with self._lock:
                     await self._drop_session_locked()
                 self._reachable = False
+                self._last_system_info = None
                 self.async_update_listeners()
 
             if ok:
@@ -216,14 +214,16 @@ class WhyCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     self.async_set_updated_data(info)
                 else:
                     self.async_update_listeners()
-                wait = KEEPALIVE_INTERVAL.total_seconds()
+                elapsed = loop.time() - (
+                    self._last_system_info or loop.time()
+                )
+                wait = max(1.0, SYSTEM_INFO_INTERVAL - elapsed)
             else:
                 wait = RECONNECT_INTERVAL.total_seconds()
                 self._reconnect_not_before = loop.time() + wait
 
             if self._shutdown:
                 return
-            self._wake_event.clear()
             try:
                 await asyncio.wait_for(self._wake_event.wait(), wait)
             except asyncio.TimeoutError:
@@ -237,6 +237,7 @@ class WhyCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 info = await session.read_system_info(self.key)
             except Exception as err:
                 self._reachable = False
+                self._last_system_info = None
                 await self._drop_session_locked()
                 self._wake_event.set()
                 raise UpdateFailed(
@@ -275,6 +276,7 @@ class WhyCloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     self._last_system_info = asyncio.get_running_loop().time()
             except Exception:
                 self._reachable = False
+                self._last_system_info = None
                 await self._drop_session_locked()
                 self._reconnect_not_before = 0.0
                 self._wake_event.set()

@@ -120,13 +120,19 @@ class WhyCloudSession:
             BluetoothScanningMode.PASSIVE,
         )
         registering = False
+        received = False
         try:
             await asyncio.wait_for(future, ADVERTISEMENT_WAIT_TIMEOUT)
+            received = True
         except TimeoutError:
             pass
         finally:
             cancel()
 
+        if not received:
+            # Do not fall back to a possibly stale cached device: the remote
+            # may be asleep and a connection attempt would just time out.
+            return None
         return (
             async_ble_device_from_address(
                 self._hass, self._address, connectable=True
@@ -194,6 +200,12 @@ class WhyCloudSession:
                     err,
                 )
                 continue
+            _LOGGER.debug(
+                "Connected to %s on attempt %s/%s",
+                self._address,
+                attempt + 1,
+                CONNECT_ATTEMPTS,
+            )
 
             self._client = client
             self._assembler = FrameAssembler()
