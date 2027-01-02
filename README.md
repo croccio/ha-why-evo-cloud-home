@@ -24,7 +24,7 @@ to the remote through its own Bluetooth stack.
   the remote (indices 0–3).
 - **Always-on BLE connection**: the integration keeps the GATT link open with the same
   direct LE connection and indications on `E2` as Android Auto, and sends a lightweight
-  encrypted ping every 18 seconds so the remote stays awake.
+  encrypted ping every 15 seconds so the remote stays awake.
 - **Status and diagnostics**: firmware version and a connected binary sensor. Firmware
   and status are refreshed on connect and on every press.
 - **Authentication** with the remote's **8-digit PIN** (the AES key is read from the remote
@@ -127,7 +127,7 @@ The integration mirrors the Android app connection parameters:
   ones, with a 2 s pause between attempts;
 - indication descriptor enabled on `E2` and write-with-response on `E1`;
 - the GATT link is left open and reused for every press;
-- a lightweight encrypted ping is sent every 18 seconds to prevent the remote's idle
+- a lightweight encrypted ping is sent every 15 seconds to prevent the remote's idle
   timeout of about 20 seconds;
 - the ATT MTU is negotiated by the Bluetooth stack (Android requests 247; all frames used
   by this integration fit in the default 20-byte ATT payload).
@@ -147,7 +147,7 @@ the `Connected` status live, but it has trade-offs:
 - Battery percentage and voltage are not exposed: the official app parses a battery
   field in the system info response but never displays it, and current Why Cloud
   firmware returns 0 for that field.
-- Keeping the connection open with an 18 second ping consumes more remote battery than
+- Keeping the connection open with a 15 second ping consumes more remote battery than
   letting it sleep and reconnecting only on demand.
 
 ## Troubleshooting
